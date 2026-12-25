@@ -1,0 +1,161 @@
+// Praxistest im echten Browser gegen `npm start`: Video laden, Schnitte finden, Spot bauen, spielen, bearbeiten, exportieren, nachmessen.
+// Aufruf: npm run build && npm run e2e   (braucht ffmpeg und Playwright mit Chromium)
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
+
+const out = new URL('./out/e2e/', import.meta.url).pathname, PORT = 4493, L = 12;
+rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
+let bad = 0;
+const ok = (name, cond, info = '') => { if (!cond) bad++; console.log(`${cond ? 'ok  ' : 'FEHL'} ${name}${info !== '' ? `  (${info})` : ''}`); };
+const ff = (...a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a], { maxBuffer: 1e9 });
+const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', f]).toString());
+const pcm = (f) => { const b = ff('-i', f, '-map', '0:a', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
+const onset = (x, from = 0) => { for (let i = Math.round(from * 48000); i < x.length; i++) if (Math.abs(x[i]) > 0.04) return i / 48000; return -1; };
+const loud = (f) => { const t = execFileSync('sh', ['-c', `ffmpeg -hide_banner -i "$1" -af ebur128=peak=true -f null - 2>&1`, 'sh', f]).toString().split('Summary:')[1]; return { I: +t.match(/I:\s+(-?[\d.]+)/)[1], tp: +t.match(/Peak:\s+(-?[\d.]+)/)[1] }; };
+
+// Testclip: 6 Einstellungen, Schnitte passend zu 125 BPM, mit eigenem Ton
+const beat = 60 / 125, cuts = [4, 8, 12, 16, 20].map((b) => b * beat), edges = [0, ...cuts, L], src = ['testsrc2', 'smptebars', 'mandelbrot', 'rgbtestsrc', 'testsrc', 'yuvtestsrc'];
+ff(...src.flatMap((s, i) => ['-f', 'lavfi', '-t', String(edges[i + 1] - edges[i]), '-i', `${s}=s=640x360:r=25`]), '-f', 'lavfi', '-t', String(L), '-i', 'sine=f=330:r=48000',
+  '-filter_complex', `${src.map((_, i) => `[${i}:v]format=yuv420p,setsar=1[v${i}]`).join(';')};${src.map((_, i) => `[v${i}]`).join('')}concat=n=6:v=1[v]`, '-map', '[v]', '-map', '6:a', '-c:v', 'libvpx', '-b:v', '1M', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus', `${out}clip.webm`);
+
+// Nachgebaute Dienste: ElevenLabs und Artlist (MCP mit Anmeldung), damit nichts Echtes angesprochen wird
+ff('-f', 'lavfi', '-t', '3', '-i', 'sine=f=440:r=44100', '-af', 'volume=8dB', `${out}ton.wav`); for (const n of ['vocals', 'drums', 'bass']) ff('-i', `${out}ton.wav`, '-c:a', 'libmp3lame', `${out}${n}.mp3`);
+execFileSync('zip', ['-jq', `${out}stems.zip`, ...['vocals', 'drums', 'bass'].map((n) => `${out}${n}.mp3`)]);
+const asked = [], send = (r, d, status = 200, h = {}) => { r.writeHead(status, { 'content-type': 'application/json', ...h }); r.end(JSON.stringify(d)); };
+const mock = createServer(async (q, r) => {
+  const parts = []; for await (const x of q) parts.push(x);
+  const text = Buffer.concat(parts).toString('latin1'), u = new URL(q.url, M); asked.push(`${q.method} ${u.pathname}`);
+  if (/^\/v[12]\//.test(u.pathname)) { if (u.pathname === '/v2/voices') return send(r, { voices: [{ voice_id: 'anna1', name: 'Anna', labels: { gender: 'weiblich' } }] }); r.writeHead(200, { 'content-type': 'audio/wav' }); return r.end(readFileSync(out + (/stem/.test(u.pathname) ? 'stems.zip' : 'ton.wav'))); }
+  if (u.pathname.startsWith('/.well-known/oauth-protected-resource')) return send(r, { resource: `${M}/mcp`, authorization_servers: [M] });
+  if (u.pathname.startsWith('/.well-known/oauth-authorization-server')) return send(r, { issuer: M, authorization_endpoint: `${M}/authorize`, token_endpoint: `${M}/oauth`, registration_endpoint: `${M}/register`, response_types_supported: ['code'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'] });
+  if (u.pathname === '/register') return send(r, { ...JSON.parse(text), client_id: 'dyn' }, 201);
+  if (u.pathname === '/authorize') { r.writeHead(302, { location: `${u.searchParams.get('redirect_uri')}?code=good&state=${encodeURIComponent(u.searchParams.get('state') ?? '')}` }); return r.end(); }
+  if (u.pathname === '/oauth') return send(r, { access_token: 'tok', token_type: 'Bearer', expires_in: 3600 });
+  if (u.pathname === '/mcp') {
+    if (q.headers.authorization !== 'Bearer tok') { r.writeHead(401, { 'www-authenticate': `Bearer resource_metadata="${M}/.well-known/oauth-protected-resource"` }); return r.end(); }
+    if (q.method !== 'POST') { r.writeHead(405); return r.end(); }
+    const m = JSON.parse(text), res = (result) => send(r, { jsonrpc: '2.0', id: m.id, result });
+    if (m.method === 'initialize') return res({ protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'artlist', version: '1' } });
+    if (m.method === 'tools/list') return res({ tools: [{ name: 'search_music', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }] });
+    if (m.method === 'tools/call') return res({ content: [{ type: 'text', text: JSON.stringify({ results: [{ title: 'Night Drive', artist: { name: 'Mia' }, bpm: 124, url: 'https://artlist.io/song/9/x' }] }) }] });
+    r.writeHead(202); return r.end();
+  }
+  send(r, {}, 404);
+});
+await new Promise((go) => mock.listen(0, '127.0.0.1', go)); const M = `http://127.0.0.1:${mock.address().port}`;
+
+const srv = spawn('node', ['server/index.mjs'], { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', env: { ...process.env, PORT: String(PORT), SPOTWERK_CONFIG: `${out}config.json`, ELEVENLABS_API_KEY: '', ELEVENLABS_BASE_URL: M, ARTLIST_MCP_URL: `${M}/mcp`, ARTLIST_BASE_URL: M, ARTLIST_CLIENT_ID: '' } });
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch { await new Promise((r) => setTimeout(r, 150)); } }
+
+/** Jeder Ablauf bekommt ein frisches Browserprofil, alle laufen gleichzeitig. */
+async function flow(title, run) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, acceptDownloads: true }), page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const P = (f, a) => page.evaluate(f, a), idle = () => page.waitForFunction(() => !window.spotwerk.get().ui.busy, null, { timeout: 60000 });
+  const dl = async (name) => { await page.getByRole('button', { name: 'Export', exact: true }).click(); const w = page.waitForEvent('download', { timeout: 60000 }); await page.getByRole('dialog').getByRole('button', { name, exact: true }).click(); const d = await w, f = `${out}${title}_${d.suggestedFilename()}`; await d.saveAs(f); await idle(); await page.keyboard.press('Escape'); return f; };
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/#test`); await page.waitForFunction(() => window.spotwerk?.project().arr.length > 5);
+    await run({ page, P, idle, dl });
+    ok(`${title}: keine Fehler in der Browser-Konsole`, !errors.length, errors.slice(0, 3).join(' | '));
+  } catch (e) { bad++; console.log(`ABBRUCH ${title}:`, e.message.split('\n').slice(0, 6).join('\n')); await page.screenshot({ path: `${out}abbruch-${title}.png` }).catch(() => {}); }
+  await ctx.close();
+}
+
+const VIDEO = async ({ page, P, dl }) => {
+  // Video
+  await page.getByRole('tab', { name: 'Video', exact: true }).click();
+  const pick = page.waitForEvent('filechooser'); await page.getByRole('button', { name: /Werbeclip laden/ }).click(); await (await pick).setFiles(`${out}clip.webm`);
+  await page.waitForFunction(() => spotwerk.project().video && spotwerk.project().markers.some((m) => m.kind === 'cut') && !spotwerk.get().ui.busy, null, { timeout: 60000 });
+  const found = await P(() => spotwerk.project().markers.filter((m) => m.kind === 'cut').map((m) => m.time));
+  ok('Alle Schnitte gefunden', found.length === cuts.length && found.every((t, i) => Math.abs(t - cuts[i]) < 0.045), found.map((t) => t.toFixed(2)).join(' ')); // der Clip hat 25 Bilder/s
+  ok('Spotlänge folgt dem Video', (await P(() => spotwerk.project().length)) === L, `${await P(() => spotwerk.project().length)} s`);
+  ok('Originalton liegt auf eigener Spur', await P(() => spotwerk.project().tracks.some((t) => t.name === 'Originalton' && t.role === 'sfx')));
+  await page.screenshot({ path: `${out}video.png` });
+
+  // Musik an Schnitte
+  await page.getByRole('button', { name: 'Musik an Schnitte anpassen' }).click(); await page.waitForTimeout(1500);
+  const fit = await P(() => ({ bpm: spotwerk.project().bpm, playing: spotwerk.engine.playing, tone: spotwerk.project().arr.some((a) => a.clip.audio) }));
+  ok('Tempo trifft die Schnitte', (await page.locator('.mk.cut.hit').count()) === cuts.length, `${fit.bpm} BPM`); ok('Neuer Spot spielt sofort, Originalton bleibt', fit.playing && fit.tone);
+  const drift = await P(async () => { const v = document.querySelector('.monitor video'), d = []; for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r, 60)); d.push(v.currentTime - (spotwerk.engine.songBeat() * 60) / spotwerk.project().bpm); } d.sort((a, b) => a - b); return { med: d[15], max: Math.max(...d.map(Math.abs)) }; });
+  ok('Bild läuft synchron zur Musik', Math.abs(drift.med) < 0.06, `Median ${(drift.med * 1000).toFixed(0)} ms, höchstens ${(drift.max * 1000).toFixed(0)} ms`);
+  await page.getByRole('button', { name: /Stoppen und zurück/ }).click();
+
+  // Export mit genau einem Schlag bei Beat 8, um Zeitlage und Pegel zu messen
+  await P(() => spotwerk.edit((p) => { p.bpm = 120; const d = p.tracks.find((t) => t.kind === 'drums'); p.tracks = [d]; Object.assign(d, { rev: 0, dly: 0, vol: 0, mute: false }); p.arr = [{ id: 'x', track: d.id, start: 8, len: 8, clip: { id: 'c', name: 'Test', color: 0, len: 2, loop: true, notes: [{ p: 36, s: 0, l: 0.25, v: 1 }] } }]; }));
+  const wav = await dl('WAV'), w = pcm(wav), ws = probe(wav);
+  ok('WAV ist 48 kHz, 24 Bit, stereo', ws.streams[0].codec_name === 'pcm_s24le' && ws.streams[0].sample_rate === '48000' && ws.streams[0].channels === 2); ok('WAV ist exakt so lang wie der Spot', w.length === Math.round((await P(() => spotwerk.project().length)) * 48000), `${w.length} Samples`);
+  ok('Schlag sitzt im WAV auf Beat 8 (4,000 s)', Math.abs(onset(w) - 4) < 0.003, `${onset(w).toFixed(4)} s`);
+  const vid = await dl('Video'), vs = probe(vid), v = pcm(vid), a0 = vs.streams.find((s) => s.codec_type === 'audio');
+  ok('Video hat Bild und Ton', vs.streams.length === 2, `${vs.streams.map((s) => s.codec_name).join(' + ')}, ${(+vs.format.duration).toFixed(2)} s`); ok('Schlag sitzt im Video auf 4,000 s', Math.abs(onset(v) + +a0.start_time - 4) < 0.012, `${(onset(v) + +a0.start_time).toFixed(4)} s`);
+  const frames = (f) => ff('-i', f, '-map', '0:v', '-c', 'copy', '-f', 'framemd5', '-').toString().split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split(',').pop().trim());
+  const fa = frames(`${out}clip.webm`), fb = frames(vid); ok('Bild wurde unverändert übernommen', fb.length >= fa.length - 1 && fb.every((h, i) => h === fa[i]), `${fb.length} von ${fa.length} Bildern identisch`);
+
+  // Kompletter Spot: Lautheit für Web und TV
+  await page.keyboard.press('Control+z'); // zurück zum vollen Spot
+  const full = await dl('WAV'), web = loud(full); ok('Web-Export trifft −14 LUFS', Math.abs(web.I + 14) < 0.3 && web.tp <= -0.8, `${web.I} LUFS, ${web.tp} dBTP`);
+  await page.getByRole('button', { name: 'Export', exact: true }).click(); await page.getByRole('radio', { name: /TV Europa/ }).click(); await page.keyboard.press('Escape');
+  const tvf = await dl('WAV'), tv = loud(tvf); ok('TV-Export trifft −23 LUFS', Math.abs(tv.I + 23) < 0.3 && tv.tp <= -0.8, `${tv.I} LUFS, ${tv.tp} dBTP`);
+  const zip = await dl('ZIP'), list = execFileSync('unzip', ['-l', zip]).toString(); ok('Einzelspuren samt Rechtenachweis im ZIP', /Rechtenachweis\.txt/.test(list) && (list.match(/\.wav/g) ?? []).length > 3, `${(list.match(/\.wav/g) ?? []).length} WAVs`);
+  execFileSync('unzip', ['-tq', zip]);
+
+  await page.waitForTimeout(900); await page.reload();
+  await page.waitForFunction(() => document.querySelector('.monitor video')?.readyState > 0, null, { timeout: 8000 }).then(() => ok('Video ist nach dem Neuladen noch da', true), () => ok('Video ist nach dem Neuladen noch da', false));
+};
+const STUDIO = async ({ page, P, idle }) => {
+  ok('Demo-Spot liegt beim ersten Start bereit', (await page.locator('.clip').count()) > 10, `${await page.locator('.clip').count()} Clips`);
+
+  // Wiedergabe
+  await page.keyboard.press('Space'); await page.waitForTimeout(1600);
+  const live = await P(() => ({ b: spotwerk.engine.songBeat(), l: spotwerk.engine.momentary() }));
+  ok('Leertaste spielt ab', live.b > 1.5 && live.b < 4.5, `Beat ${live.b.toFixed(2)}`); ok('Es kommt Ton heraus', live.l > -40 && live.l < -5, `${live.l.toFixed(1)} LUFS`);
+  await page.keyboard.press('Space');
+
+  // Bearbeiten
+  const n0 = await P(() => spotwerk.project().arr.length), pair = () => P(() => { const l = spotwerk.project().arr.filter((a) => a.clip.name === 'Drums Intro'); return l.map((a) => a.start).join(', '); }); await page.locator('.clip', { hasText: 'Drums Intro' }).click(); await page.keyboard.press('Control+d'); ok('Clip verdoppeln legt die Kopie direkt dahinter', (await pair()) === '0, 16', `Beats ${await pair()}`);
+  await page.keyboard.press('Control+z'); ok('Rückgängig', (await P(() => spotwerk.project().arr.length)) === n0);
+  await page.locator('.clip').first().click(); const kicks = () => P(() => { const s = spotwerk.get().ui.sel; return spotwerk.project().arr.find((a) => a.id === s.place).clip.notes.length; }), k0 = await kicks(), g = await page.locator('.grid.drum').boundingBox();
+  await page.mouse.click(g.x + 5 * 12.2, g.y + 19 * 7 + 9); const k1 = await kicks(); ok('Schlag per Klick setzen', k1 === k0 + 1, `${k0} → ${k1}`); await page.mouse.click(g.x + 5 * 12.2, g.y + 19 * 7 + 9); ok('Schlag per Klick löschen', (await kicks()) === k0);
+  const c = page.locator('.clip', { hasText: 'Riser' }).first(), b = await c.boundingBox(), r0 = await P(() => spotwerk.project().arr.find((a) => a.clip.name === 'Riser').start); await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 60, b.y + 20, { steps: 5 }); await page.mouse.up(); const r1 = await P(() => spotwerk.project().arr.find((a) => a.clip.name === 'Riser').start); ok('Clip mit der Maus verschieben', r1 > r0 && r1 % 1 === 0, `Beat ${r0} → ${r1}`);
+
+  // Sound aus der Bibliothek
+  await page.getByRole('tab', { name: 'Sounds' }).click(); await page.getByLabel('Klang suchen').fill('loop'); const t0 = await P(() => spotwerk.project().tracks.length), row = page.locator('.item').first(); await row.hover(); await row.getByRole('button', { name: /einfügen/ }).click(); await idle();
+  ok('CC0-Loop einfügen, passt sich dem Tempo an', await P((n) => spotwerk.project().tracks.length === n + 1 && spotwerk.project().arr.at(-1).clip.audio?.mode === 'stretch', t0));
+
+  // Session: Szene starten, aufnehmen
+  await page.getByRole('radio', { name: 'Session' }).click(); await page.getByRole('button', { name: 'Szene Aufbau starten' }).click(); await page.waitForTimeout(700); ok('Szene startet', (await page.locator('.slot.now').count()) >= 2, `${await page.locator('.slot.now').count()} Clips laufen`);
+  await page.screenshot({ path: `${out}session.png` });
+  await page.getByRole('button', { name: /^Aufnahme/ }).click(); await page.getByRole('button', { name: 'Szene Höhepunkt starten' }).click(); await page.waitForTimeout(3500); const before = await P(() => JSON.stringify(spotwerk.project().arr)); await page.getByRole('button', { name: /^Aufnahme/ }).click(); ok('Aufnahme landet im Arrangement', (await P(() => JSON.stringify(spotwerk.project().arr))) !== before);
+  await page.getByRole('button', { name: /Stoppen und zurück/ }).click();
+
+  // Sichern, neu laden, öffnen
+  await page.waitForTimeout(900); const name = await P(() => spotwerk.project().name), sig = await P(() => JSON.stringify(spotwerk.project())); await page.reload(); await page.waitForFunction(() => window.spotwerk?.project().arr.length > 0); ok('Projekt ist nach dem Neuladen noch da', (await P(() => JSON.stringify(spotwerk.project()))) === sig, name);
+  const sv = page.waitForEvent('download'); await page.locator('body').press('Control+s'); const pf = out + 'projekt.spotwerk'; await (await sv).saveAs(pf); await page.locator('.brand').click(); await page.getByRole('button', { name: 'Neues leeres Projekt' }).click(); ok('Leeres Projekt zeigt Starthilfe', await page.getByRole('heading', { name: 'Leeres Projekt' }).isVisible());
+  await page.locator('.brand').click(); const fc = page.waitForEvent('filechooser'); await page.getByRole('button', { name: 'Projekt öffnen' }).click(); await (await fc).setFiles(pf); await page.waitForFunction(() => spotwerk.project().arr.length > 0); ok('Projektdatei lässt sich wieder öffnen', (await P(() => spotwerk.project().name)) === name, `${(readFileSync(pf).length / 1024).toFixed(0)} KB`);
+};
+const DIENSTE = async ({ page, P, idle }) => {
+  // KI: ohne Schlüssel führt der Tab zu den Einstellungen
+  await page.getByRole('tab', { name: 'KI', exact: true }).click(); await page.getByRole('button', { name: 'Schlüssel eintragen' }).click();
+  await page.getByLabel('ElevenLabs API-Schlüssel').fill('test'); await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).first().click(); await idle(); await page.keyboard.press('Escape');
+  const tab = page.getByRole('radio', { name: 'Musik', exact: true }).first(); await tab.waitFor(); ok('Schlüssel eintragen schaltet die KI frei', true);
+  await page.getByRole('button', { name: 'Vorschlag passend zum Projekt' }).click(); ok('Prompt-Vorschlag nennt Stil, Tempo und Tonart', /House.*128 BPM.*A Moll/.test(await page.getByLabel('Beschreibung').inputValue())); await page.getByRole('button', { name: 'Erzeugen', exact: true }).click(); await idle();
+  ok('KI-Musik liegt auf eigener Spur', await P(() => spotwerk.project().tracks.some((t) => t.name === 'KI-Musik') && Object.values(spotwerk.project().assets).some((a) => a.source === 'elevenlabs' && a.prompt)));
+  await page.getByRole('button', { name: 'In Einzelspuren zerlegen (KI)' }).click(); await idle(); ok('Stem-Trennung legt Spuren an und stellt das Original stumm', await P(() => ['Gesang', 'Drums', 'Bass'].every((n) => spotwerk.project().tracks.filter((t) => t.kind === 'audio').some((t) => t.name === n)) && spotwerk.project().tracks.find((t) => t.name === 'KI-Musik').mute));
+  await page.getByRole('radio', { name: 'Sprecher' }).click(); await page.getByRole('option', { name: /Anna/ }).waitFor({ state: 'attached' }); await page.locator('textarea').fill('Jetzt neu.'); await P(() => spotwerk.engine.seek(20)); await page.getByRole('button', { name: 'Einsprechen lassen' }).click(); await idle();
+  // Absenkung: Musik muss unter der Stimme leiser werden
+  const duck = await P(async () => { const { project, edit, mixdown } = spotwerk, bpm = project().bpm, at = (20 * 60) / bpm; edit((p) => { const v = p.tracks.find((t) => t.role === 'voice'), m = p.tracks.find((t) => t.preset === 'keys-piano'); p.tracks = [m, v]; m.pump = 0; p.arr = [...p.arr.filter((a) => a.track === v.id), { id: 'f', track: m.id, start: 0, len: 64, clip: { id: 'fc', name: 'F', color: 0, len: 1, loop: true, notes: [60, 64, 67].map((n) => ({ p: n, s: 0, l: 0.9, v: 0.8 })) } }]; }); const p = project(), m = p.tracks[0].id, rms = (c, a, b) => { let s = 0; for (let i = a * 48000 | 0; i < b * 48000; i++) s += c[0][i] ** 2; return 10 * Math.log10(s); }, x = await mixdown(p, at + 5, m); return { start: at, under: rms(x, at + 0.8, at + 2.4) - rms(x, at - 2.4, at - 0.8), role: p.tracks[1].role }; });
+  ok('Musik senkt sich unter der Stimme ab', duck.role === 'voice' && duck.under < -6 && duck.under > -14, `${duck.under.toFixed(1)} dB`);
+  // Artlist: Anmeldung in neuem Fenster, dann Suche
+  await page.getByRole('tab', { name: 'Artlist' }).click(); const pop = page.waitForEvent('popup'); await page.getByRole('button', { name: 'Mit Artlist verbinden' }).click(); await (await pop).waitForLoadState(); await page.getByLabel('Artlist durchsuchen').waitFor({ timeout: 10000 }); ok('Artlist-Anmeldung verbindet', true);
+  await page.getByLabel('Artlist durchsuchen').fill('tech house'); await page.getByRole('button', { name: 'Suchen', exact: true }).click(); await page.getByText('Night Drive').waitFor(); ok('Artlist-Suche zeigt Treffer mit Link', (await page.getByRole('link', { name: 'Öffnen' }).getAttribute('href')) === 'https://artlist.io/song/9/x');
+  await page.screenshot({ path: `${out}artlist.png` });
+  const fc = page.waitForEvent('filechooser'); await page.getByRole('button', { name: /Download hier ablegen/ }).click(); await (await fc).setFiles(`${out}drums.mp3`); await idle(); ok('Artlist-Download wird mit Herkunft vermerkt', await P(() => Object.values(spotwerk.project().assets).some((a) => a.source === 'artlist')));
+  await page.getByRole('button', { name: 'Export', exact: true }).click(); await page.getByRole('radio', { name: /TV Europa/ }).click(); ok('Export warnt vor fehlender Artlist-Lizenz', await page.getByText(/Pro-Lizenz \(oder höher\)/).isVisible());
+  ok('Es wurde nur der Nachbau angesprochen', asked.some((x) => x.includes('/v1/music')) && asked.some((x) => x.includes('/mcp')), `${asked.length} Anfragen`);
+};
+await Promise.all([flow('Video', VIDEO), flow('Studio', STUDIO), flow('Dienste', DIENSTE)]);
+await browser.close(); srv.kill(); mock.closeAllConnections(); mock.close();
+console.log(bad ? `\n${bad} Prüfungen fehlgeschlagen` : '\nAlles in Ordnung'); process.exit(bad ? 1 : 0);

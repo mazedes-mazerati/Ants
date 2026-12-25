@@ -1,0 +1,862 @@
+[
+{
+"id": "bd_haus",
+"file": "bd_haus.flac",
+"name": "Kick Haus",
+"cat": "Kick",
+"tags": [
+"house"
+],
+"dur": 0.22,
+"src": "http://freesound.org/people/Rodrigo%20The%20Mad/sounds/137722/"
+},
+{
+"id": "bd_tek",
+"file": "bd_tek.flac",
+"name": "Kick Tek",
+"cat": "Kick",
+"tags": [
+"techno"
+],
+"dur": 0.24,
+"src": "http://freesound.org/people/DWSD/sounds/171104/"
+},
+{
+"id": "bd_klub",
+"file": "bd_klub.flac",
+"name": "Kick Klub",
+"cat": "Kick",
+"tags": [
+"house",
+"techno"
+],
+"dur": 0.369,
+"src": "http://freesound.org/people/zgump/sounds/83262/"
+},
+{
+"id": "bd_fat",
+"file": "bd_fat.flac",
+"name": "Kick Fat",
+"cat": "Kick",
+"tags": [
+"house"
+],
+"dur": 0.232,
+"src": "http://freesound.org/people/cubix/sounds/124386/"
+},
+{
+"id": "bd_boom",
+"file": "bd_boom.flac",
+"name": "Kick Boom",
+"cat": "Kick",
+"tags": [
+"808",
+"hiphop"
+],
+"dur": 1.714,
+"src": "http://freesound.org/people/Snapper4298/sounds/157245/"
+},
+{
+"id": "bd_808",
+"file": "bd_808.flac",
+"name": "Kick 808",
+"cat": "Kick",
+"tags": [
+"808",
+"hiphop"
+],
+"dur": 0.56,
+"src": "http://freesound.org/people/EKVelika/sounds/208447/"
+},
+{
+"id": "bd_ada",
+"file": "bd_ada.flac",
+"name": "Kick Ada",
+"cat": "Kick",
+"tags": [
+"house"
+],
+"dur": 0.102,
+"src": "http://www.freesound.org/people/adammusic18/sounds/208871/"
+},
+{
+"id": "bd_gas",
+"file": "bd_gas.flac",
+"name": "Kick Gas",
+"cat": "Kick",
+"tags": [
+"techno"
+],
+"dur": 0.447,
+"src": "http://freesound.org/people/menegass/sounds/89460/"
+},
+{
+"id": "bd_zome",
+"file": "bd_zome.flac",
+"name": "Kick Zome",
+"cat": "Kick",
+"tags": [
+"techno"
+],
+"dur": 0.46,
+"src": "http://freesound.org/people/Dolfeus/sounds/55231/"
+},
+{
+"id": "drum_heavy_kick",
+"file": "drum_heavy_kick.flac",
+"name": "Kick Heavy",
+"cat": "Kick",
+"tags": [
+"akustisch",
+"rock"
+],
+"dur": 0.27,
+"src": "http://freesound.org/people/Zajo/sounds/4832/"
+},
+{
+"id": "bd_jazz",
+"file": "bd_jazz.flac",
+"name": "Kick Jazz",
+"cat": "Kick",
+"tags": [
+"akustisch"
+],
+"dur": 0.729,
+"src": "https://freesound.org/people/tripjazz/sounds/511139/"
+},
+{
+"id": "sn_dub",
+"file": "sn_dub.flac",
+"name": "Snare Dub",
+"cat": "Snare & Clap",
+"tags": [
+"house"
+],
+"dur": 0.278,
+"src": "http://freesound.org/people/Adriak909/sounds/173142/"
+},
+{
+"id": "sn_dolf",
+"file": "sn_dolf.flac",
+"name": "Snare Dolf",
+"cat": "Snare & Clap",
+"tags": [
+"techno"
+],
+"dur": 0.378,
+"src": "http://freesound.org/people/Dolfeus/sounds/57534/"
+},
+{
+"id": "sn_zome",
+"file": "sn_zome.flac",
+"name": "Snare Zome",
+"cat": "Snare & Clap",
+"tags": [
+"techno"
+],
+"dur": 0.479,
+"src": "http://freesound.org/people/Dolfeus/sounds/55232/"
+},
+{
+"id": "sn_generic",
+"file": "sn_generic.flac",
+"name": "Snare Trocken",
+"cat": "Snare & Clap",
+"tags": [
+"pop"
+],
+"dur": 0.545,
+"src": "https://freesound.org/people/hullum/sounds/415582/"
+},
+{
+"id": "drum_snare_hard",
+"file": "drum_snare_hard.flac",
+"name": "Snare Akustik",
+"cat": "Snare & Clap",
+"tags": [
+"akustisch",
+"rock"
+],
+"dur": 0.445,
+"src": "http://www.freesound.org/people/menegass/sounds/100058/"
+},
+{
+"id": "elec_hi_snare",
+"file": "elec_hi_snare.flac",
+"name": "Snare Elektro",
+"cat": "Snare & Clap",
+"tags": [
+"elektro"
+],
+"dur": 0.197,
+"src": "http://www.freesound.org/people/looppool/sounds/13125/"
+},
+{
+"id": "perc_snap",
+"file": "perc_snap.flac",
+"name": "Fingerschnipp",
+"cat": "Snare & Clap",
+"tags": [
+"pop"
+],
+"dur": 0.308,
+"src": "http://www.freesound.org/people/SoundCollectah/sounds/109400/"
+},
+{
+"id": "perc_snap2",
+"file": "perc_snap2.flac",
+"name": "Fingerschnipp 2",
+"cat": "Snare & Clap",
+"tags": [
+"pop"
+],
+"dur": 0.174,
+"src": "http://www.freesound.org/people/Peram/sounds/158615/"
+},
+{
+"id": "hat_snap",
+"file": "hat_snap.flac",
+"name": "Hat Snap",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"house"
+],
+"dur": 0.167,
+"src": "https://freesound.org/people/TheEndOfACycle/sounds/674294/"
+},
+{
+"id": "hat_zild",
+"file": "hat_zild.flac",
+"name": "Hat Zild",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"akustisch"
+],
+"dur": 0.229,
+"src": "https://freesound.org/people/pjcohen/sounds/45668/"
+},
+{
+"id": "hat_metal",
+"file": "hat_metal.flac",
+"name": "Hat Metall",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"techno"
+],
+"dur": 0.914,
+"src": "https://Freesound.Org/People/Stereo%20surgeon/Sounds/262516/"
+},
+{
+"id": "hat_raw",
+"file": "hat_raw.flac",
+"name": "Hat Roh",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"techno"
+],
+"dur": 0.207,
+"src": "https://freesound.org/people/cabled_mess/sounds/339278/"
+},
+{
+"id": "hat_noiz",
+"file": "hat_noiz.flac",
+"name": "Hat Rauschen",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"techno"
+],
+"dur": 0.399,
+"src": "https://freesound.org/people/medetix/sounds/177909/"
+},
+{
+"id": "hat_gem",
+"file": "hat_gem.flac",
+"name": "Hat Gem",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"house"
+],
+"dur": 0.132,
+"src": "https://freesound.org/people/IanStarGem/sounds/273186/"
+},
+{
+"id": "drum_cymbal_closed",
+"file": "drum_cymbal_closed.flac",
+"name": "Hi-Hat Akustik zu",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"akustisch"
+],
+"dur": 0.207,
+"src": "http://www.freesound.org/people/menegass/sounds/100053/"
+},
+{
+"id": "drum_cymbal_open",
+"file": "drum_cymbal_open.flac",
+"name": "Hi-Hat Akustik offen",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"akustisch"
+],
+"dur": 1.804,
+"src": "http://www.freesound.org/people/menegass/sounds/100055/"
+},
+{
+"id": "drum_splash_hard",
+"file": "drum_splash_hard.flac",
+"name": "Splash-Becken",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"akustisch"
+],
+"dur": 2.596,
+"src": "http://www.freesound.org/people/menegass/sounds/100060/"
+},
+{
+"id": "ride_tri",
+"file": "ride_tri.flac",
+"name": "Ride",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"house",
+"akustisch"
+],
+"dur": 4.713,
+"src": "https://freesound.org/people/trivialAccapella/sounds/425449/"
+},
+{
+"id": "ride_via",
+"file": "ride_via.flac",
+"name": "Ride Hell",
+"cat": "Hi-Hat & Becken",
+"tags": [
+"house",
+"akustisch"
+],
+"dur": 5.059,
+"src": "https://freesound.org/people/trivialAccapella/sounds/425448/"
+},
+{
+"id": "drum_cowbell",
+"file": "drum_cowbell.flac",
+"name": "Cowbell",
+"cat": "Percussion",
+"tags": [
+"house"
+],
+"dur": 0.35,
+"src": "http://freesound.org/people/Neotone/sounds/75338/"
+},
+{
+"id": "drum_tom_hi_hard",
+"file": "drum_tom_hi_hard.flac",
+"name": "Tom hoch",
+"cat": "Percussion",
+"tags": [
+"akustisch"
+],
+"dur": 0.738,
+"src": "http://www.freesound.org/people/menegass/sounds/100062/"
+},
+{
+"id": "drum_tom_mid_hard",
+"file": "drum_tom_mid_hard.flac",
+"name": "Tom mittel",
+"cat": "Percussion",
+"tags": [
+"akustisch"
+],
+"dur": 0.734,
+"src": "http://www.freesound.org/people/menegass/sounds/100066/"
+},
+{
+"id": "drum_tom_lo_hard",
+"file": "drum_tom_lo_hard.flac",
+"name": "Tom tief",
+"cat": "Percussion",
+"tags": [
+"akustisch"
+],
+"dur": 1.0,
+"src": "http://www.freesound.org/people/menegass/sounds/100064/"
+},
+{
+"id": "elec_wood",
+"file": "elec_wood.flac",
+"name": "Holz",
+"cat": "Percussion",
+"tags": [
+"elektro"
+],
+"dur": 0.478,
+"src": "http://www.freesound.org/people/looppool/sounds/13135/"
+},
+{
+"id": "elec_bong",
+"file": "elec_bong.flac",
+"name": "Bong",
+"cat": "Percussion",
+"tags": [
+"elektro"
+],
+"dur": 0.346,
+"src": "http://www.freesound.org/people/looppool/sounds/13137/"
+},
+{
+"id": "elec_blip",
+"file": "elec_blip.flac",
+"name": "Blip",
+"cat": "Percussion",
+"tags": [
+"elektro"
+],
+"dur": 0.158,
+"src": "http://www.freesound.org/people/looppool/sounds/13121/"
+},
+{
+"id": "elec_ping",
+"file": "elec_ping.flac",
+"name": "Ping",
+"cat": "Percussion",
+"tags": [
+"elektro",
+"logo"
+],
+"dur": 0.212,
+"src": "http://www.freesound.org/people/looppool/sounds/13119/"
+},
+{
+"id": "tabla_ghe2",
+"file": "tabla_ghe2.flac",
+"name": "Tabla tief",
+"cat": "Percussion",
+"tags": [
+"world"
+],
+"dur": 2.661,
+"src": "http://freesound.org/people/dio_333/sounds/130405/"
+},
+{
+"id": "tabla_na_o",
+"file": "tabla_na_o.flac",
+"name": "Tabla hoch",
+"cat": "Percussion",
+"tags": [
+"world"
+],
+"dur": 1.489,
+"src": "http://freesound.org/people/dio_333/sounds/130422/"
+},
+{
+"id": "glitch_perc3",
+"file": "glitch_perc3.flac",
+"name": "Glitch Perc",
+"cat": "Percussion",
+"tags": [
+"glitch"
+],
+"dur": 1.091,
+"src": "https://freesound.org/people/hullum/sounds/415554/"
+},
+{
+"id": "arovane_beat_c",
+"file": "arovane_beat_c.flac",
+"name": "Beat Arovane C",
+"cat": "Loops",
+"tags": [
+"elektro",
+"ambient"
+],
+"dur": 7.386,
+"src": "Uwe Zahn (Arovane)",
+"bpm": 129.97,
+"beats": 16
+},
+{
+"id": "loop_industrial",
+"file": "loop_industrial.flac",
+"name": "Industrial",
+"cat": "Loops",
+"tags": [
+"techno"
+],
+"dur": 0.884,
+"src": "http://freesound.org/people/godspine/sounds/222072/",
+"bpm": 135.79,
+"beats": 2
+},
+{
+"id": "loop_mika",
+"file": "loop_mika.flac",
+"name": "Mika",
+"cat": "Loops",
+"tags": [
+"house",
+"elektro"
+],
+"dur": 8.0,
+"src": "http://freesound.org/people/mika55/sounds/188551/",
+"bpm": 120.0,
+"beats": 16
+},
+{
+"id": "loop_garzul",
+"file": "loop_garzul.flac",
+"name": "Garzul",
+"cat": "Loops",
+"tags": [
+"ambient",
+"synth"
+],
+"dur": 8.0,
+"src": "http://freesound.org/people/Garzul/sounds/213524/",
+"bpm": 120.0,
+"beats": 16
+},
+{
+"id": "loop_perc1",
+"file": "loop_perc1.flac",
+"name": "Percussion 1",
+"cat": "Loops",
+"tags": [
+"house"
+],
+"dur": 2.474,
+"src": "https://freesound.org/people/hullum/sounds/415574/",
+"bpm": 97.0,
+"beats": 4
+},
+{
+"id": "loop_perc2",
+"file": "loop_perc2.flac",
+"name": "Percussion 2",
+"cat": "Loops",
+"tags": [
+"house"
+],
+"dur": 2.474,
+"src": "https://freesound.org/people/hullum/sounds/415573/",
+"bpm": 97.0,
+"beats": 4
+},
+{
+"id": "loop_electric",
+"file": "loop_electric.flac",
+"name": "Electric",
+"cat": "Loops",
+"tags": [
+"elektro"
+],
+"dur": 2.474,
+"src": "https://freesound.org/people/hullum/sounds/415569/",
+"bpm": 97.0,
+"beats": 4
+},
+{
+"id": "loop_mehackit1",
+"file": "loop_mehackit1.flac",
+"name": "Synth-Beat 1",
+"cat": "Loops",
+"tags": [
+"elektro"
+],
+"dur": 2.474,
+"src": "https://freesound.org/people/hullum/sounds/415568/",
+"bpm": 97.0,
+"beats": 4
+},
+{
+"id": "loop_mehackit2",
+"file": "loop_mehackit2.flac",
+"name": "Synth-Beat 2",
+"cat": "Loops",
+"tags": [
+"elektro"
+],
+"dur": 2.474,
+"src": "https://freesound.org/people/hullum/sounds/415575/",
+"bpm": 97.0,
+"beats": 4
+},
+{
+"id": "loop_safari",
+"file": "loop_safari.flac",
+"name": "Safari",
+"cat": "Loops",
+"tags": [
+"world",
+"house"
+],
+"dur": 8.005,
+"src": "http://freesound.org/people/nemaavla/sounds/318759/",
+"bpm": 119.92,
+"beats": 16
+},
+{
+"id": "loop_drone_g_97",
+"file": "loop_drone_g_97.flac",
+"name": "Drone in G",
+"cat": "Loops",
+"tags": [
+"ambient"
+],
+"dur": 4.948,
+"src": "https://freesound.org/people/hullum/sounds/415570/",
+"bpm": 97.0,
+"beats": 8
+},
+{
+"id": "bass_trance_c",
+"file": "bass_trance_c.flac",
+"name": "Bass Trance (C)",
+"cat": "Instrumente",
+"tags": [
+"bass",
+"trance"
+],
+"dur": 3.611,
+"src": "http://freesound.org/people/ani_music/sounds/165329/"
+},
+{
+"id": "bass_voxy_c",
+"file": "bass_voxy_c.flac",
+"name": "Bass Voxy (C)",
+"cat": "Instrumente",
+"tags": [
+"bass"
+],
+"dur": 6.235,
+"src": "http://freesound.org/people/ani_music/sounds/165325/"
+},
+{
+"id": "bass_hit_c",
+"file": "bass_hit_c.flac",
+"name": "Bass Hit (C)",
+"cat": "Instrumente",
+"tags": [
+"bass"
+],
+"dur": 0.609,
+"src": "http://freesound.org/people/oceanictrancer/sounds/211614/"
+},
+{
+"id": "guit_em9",
+"file": "guit_em9.flac",
+"name": "Gitarre Em9",
+"cat": "Instrumente",
+"tags": [
+"gitarre",
+"warm"
+],
+"dur": 9.972,
+"src": "http://www.freesound.org/people/Sub-d/sounds/46992/"
+},
+{
+"id": "guit_harmonics",
+"file": "guit_harmonics.flac",
+"name": "Gitarre Flageolett",
+"cat": "Instrumente",
+"tags": [
+"gitarre"
+],
+"dur": 3.532,
+"src": "http://freesound.org/people/BStateham/sounds/141524/"
+},
+{
+"id": "ambi_piano",
+"file": "ambi_piano.flac",
+"name": "Klavier-Akkord",
+"cat": "Instrumente",
+"tags": [
+"klavier"
+],
+"dur": 2.812,
+"src": "http://freesound.org/people/RutgerMuller/sounds/51245/"
+},
+{
+"id": "ambi_choir",
+"file": "ambi_choir.flac",
+"name": "Chor",
+"cat": "Instrumente",
+"tags": [
+"chor",
+"cinematic"
+],
+"dur": 1.572,
+"src": "http://freesound.org/people/Exsomniel/sounds/207809/"
+},
+{
+"id": "elec_chime",
+"file": "elec_chime.flac",
+"name": "Glockenspiel-Akzent",
+"cat": "Instrumente",
+"tags": [
+"logo"
+],
+"dur": 2.278,
+"src": "http://www.freesound.org/people/looppool/sounds/13138/"
+},
+{
+"id": "perc_bell",
+"file": "perc_bell.flac",
+"name": "Glocke",
+"cat": "Instrumente",
+"tags": [
+"logo",
+"cinematic"
+],
+"dur": 6.719,
+"src": "http://freesound.org/people/AlaskaRobotics/sounds/221515/"
+},
+{
+"id": "misc_cineboom",
+"file": "misc_cineboom.flac",
+"name": "Kino-Boom",
+"cat": "Effekte",
+"tags": [
+"cinematic",
+"impact",
+"logo"
+],
+"dur": 7.923,
+"src": "http://freesound.org/people/Northern_Monkey/sounds/177242/"
+},
+{
+"id": "perc_impact1",
+"file": "perc_impact1.flac",
+"name": "Impact 1",
+"cat": "Effekte",
+"tags": [
+"cinematic",
+"impact"
+],
+"dur": 1.12,
+"src": "https://freesound.org/people/hullum/sounds/415578/"
+},
+{
+"id": "perc_impact2",
+"file": "perc_impact2.flac",
+"name": "Impact 2",
+"cat": "Effekte",
+"tags": [
+"cinematic",
+"impact"
+],
+"dur": 0.858,
+"src": "https://freesound.org/people/hullum/sounds/415581/"
+},
+{
+"id": "ambi_swoosh",
+"file": "ambi_swoosh.flac",
+"name": "Swoosh",
+"cat": "Effekte",
+"tags": [
+"übergang"
+],
+"dur": 1.848,
+"src": "http://freesound.org/people/Halgrimm/sounds/169867/"
+},
+{
+"id": "perc_swoosh",
+"file": "perc_swoosh.flac",
+"name": "Swoosh kurz",
+"cat": "Effekte",
+"tags": [
+"übergang"
+],
+"dur": 0.619,
+"src": "https://freesound.org/people/hullum/sounds/415580/"
+},
+{
+"id": "perc_swash",
+"file": "perc_swash.flac",
+"name": "Swash",
+"cat": "Effekte",
+"tags": [
+"übergang"
+],
+"dur": 0.32,
+"src": "http://freesound.org/people/qubodup/sounds/60009/"
+},
+{
+"id": "ambi_dark_woosh",
+"file": "ambi_dark_woosh.flac",
+"name": "Dunkler Woosh",
+"cat": "Effekte",
+"tags": [
+"übergang",
+"cinematic"
+],
+"dur": 3.702,
+"src": "http://freesound.org/people/EcoDTR/sounds/27281/"
+},
+{
+"id": "vinyl_backspin",
+"file": "vinyl_backspin.flac",
+"name": "Vinyl-Backspin",
+"cat": "Effekte",
+"tags": [
+"übergang",
+"hiphop"
+],
+"dur": 1.061,
+"src": "http://freesound.org/people/il112/sounds/182316/"
+},
+{
+"id": "vinyl_rewind",
+"file": "vinyl_rewind.flac",
+"name": "Vinyl-Rewind",
+"cat": "Effekte",
+"tags": [
+"übergang",
+"hiphop"
+],
+"dur": 2.68,
+"src": "http://freesound.org/people/TasmanianPower/sounds/162493/"
+},
+{
+"id": "ambi_drone",
+"file": "ambi_drone.flac",
+"name": "Drone",
+"cat": "Atmosphäre",
+"tags": [
+"cinematic"
+],
+"dur": 4.408,
+"src": "http://freesound.org/people/Autistic%20Lucario/sounds/195341/"
+},
+{
+"id": "ambi_lunar_land",
+"file": "ambi_lunar_land.flac",
+"name": "Mondlandschaft",
+"cat": "Atmosphäre",
+"tags": [
+"ambient",
+"cinematic"
+],
+"dur": 7.394,
+"src": "http://freesound.org/people/maqsim/sounds/172157/"
+},
+{
+"id": "ambi_glass_rub",
+"file": "ambi_glass_rub.flac",
+"name": "Glas",
+"cat": "Atmosphäre",
+"tags": [
+"ambient"
+],
+"dur": 3.149,
+"src": "http://freesound.org/people/ani_music/sounds/198403/"
+},
+{
+"id": "vinyl_hiss",
+"file": "vinyl_hiss.flac",
+"name": "Vinyl-Knistern",
+"cat": "Atmosphäre",
+"tags": [
+"lofi"
+],
+"dur": 8.0,
+"src": "http://freesound.org/people/veezay/sounds/130393/"
+}
+]

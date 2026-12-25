@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.spotwerk/
+.env
+library/*
+!library/README.md
+test/out/

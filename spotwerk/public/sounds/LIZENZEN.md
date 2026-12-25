@@ -1,0 +1,81 @@
+# Mitgelieferte Samples
+
+Alle Dateien in diesem Ordner sind laut dem [Sample-Verzeichnis von Sonic Pi](https://github.com/sonic-pi-net/sonic-pi/blob/dev/etc/samples/README.md) unter **CC0 1.0** freigegeben (gemeinfrei, keine Nennung nötig, kommerzielle Nutzung erlaubt).
+Breakbeat-Loops, die auf fremde Schallplatten zurückgehen könnten (z. B. „Amen“), sind absichtlich nicht enthalten.
+
+| Datei | Quelle |
+|---|---|
+| bd_haus.flac | http://freesound.org/people/Rodrigo%20The%20Mad/sounds/137722/ |
+| bd_tek.flac | http://freesound.org/people/DWSD/sounds/171104/ |
+| bd_klub.flac | http://freesound.org/people/zgump/sounds/83262/ |
+| bd_fat.flac | http://freesound.org/people/cubix/sounds/124386/ |
+| bd_boom.flac | http://freesound.org/people/Snapper4298/sounds/157245/ |
+| bd_808.flac | http://freesound.org/people/EKVelika/sounds/208447/ |
+| bd_ada.flac | http://www.freesound.org/people/adammusic18/sounds/208871/ |
+| bd_gas.flac | http://freesound.org/people/menegass/sounds/89460/ |
+| bd_zome.flac | http://freesound.org/people/Dolfeus/sounds/55231/ |
+| drum_heavy_kick.flac | http://freesound.org/people/Zajo/sounds/4832/ |
+| bd_jazz.flac | https://freesound.org/people/tripjazz/sounds/511139/ |
+| sn_dub.flac | http://freesound.org/people/Adriak909/sounds/173142/ |
+| sn_dolf.flac | http://freesound.org/people/Dolfeus/sounds/57534/ |
+| sn_zome.flac | http://freesound.org/people/Dolfeus/sounds/55232/ |
+| sn_generic.flac | https://freesound.org/people/hullum/sounds/415582/ |
+| drum_snare_hard.flac | http://www.freesound.org/people/menegass/sounds/100058/ |
+| elec_hi_snare.flac | http://www.freesound.org/people/looppool/sounds/13125/ |
+| perc_snap.flac | http://www.freesound.org/people/SoundCollectah/sounds/109400/ |
+| perc_snap2.flac | http://www.freesound.org/people/Peram/sounds/158615/ |
+| hat_snap.flac | https://freesound.org/people/TheEndOfACycle/sounds/674294/ |
+| hat_zild.flac | https://freesound.org/people/pjcohen/sounds/45668/ |
+| hat_metal.flac | https://Freesound.Org/People/Stereo%20surgeon/Sounds/262516/ |
+| hat_raw.flac | https://freesound.org/people/cabled_mess/sounds/339278/ |
+| hat_noiz.flac | https://freesound.org/people/medetix/sounds/177909/ |
+| hat_gem.flac | https://freesound.org/people/IanStarGem/sounds/273186/ |
+| drum_cymbal_closed.flac | http://www.freesound.org/people/menegass/sounds/100053/ |
+| drum_cymbal_open.flac | http://www.freesound.org/people/menegass/sounds/100055/ |
+| drum_splash_hard.flac | http://www.freesound.org/people/menegass/sounds/100060/ |
+| ride_tri.flac | https://freesound.org/people/trivialAccapella/sounds/425449/ |
+| ride_via.flac | https://freesound.org/people/trivialAccapella/sounds/425448/ |
+| drum_cowbell.flac | http://freesound.org/people/Neotone/sounds/75338/ |
+| drum_tom_hi_hard.flac | http://www.freesound.org/people/menegass/sounds/100062/ |
+| drum_tom_mid_hard.flac | http://www.freesound.org/people/menegass/sounds/100066/ |
+| drum_tom_lo_hard.flac | http://www.freesound.org/people/menegass/sounds/100064/ |
+| elec_wood.flac | http://www.freesound.org/people/looppool/sounds/13135/ |
+| elec_bong.flac | http://www.freesound.org/people/looppool/sounds/13137/ |
+| elec_blip.flac | http://www.freesound.org/people/looppool/sounds/13121/ |
+| elec_ping.flac | http://www.freesound.org/people/looppool/sounds/13119/ |
+| tabla_ghe2.flac | http://freesound.org/people/dio_333/sounds/130405/ |
+| tabla_na_o.flac | http://freesound.org/people/dio_333/sounds/130422/ |
+| glitch_perc3.flac | https://freesound.org/people/hullum/sounds/415554/ |
+| arovane_beat_c.flac | Uwe Zahn (Arovane) |
+| loop_industrial.flac | http://freesound.org/people/godspine/sounds/222072/ |
+| loop_mika.flac | http://freesound.org/people/mika55/sounds/188551/ |
+| loop_garzul.flac | http://freesound.org/people/Garzul/sounds/213524/ |
+| loop_perc1.flac | https://freesound.org/people/hullum/sounds/415574/ |
+| loop_perc2.flac | https://freesound.org/people/hullum/sounds/415573/ |
+| loop_electric.flac | https://freesound.org/people/hullum/sounds/415569/ |
+| loop_mehackit1.flac | https://freesound.org/people/hullum/sounds/415568/ |
+| loop_mehackit2.flac | https://freesound.org/people/hullum/sounds/415575/ |
+| loop_safari.flac | http://freesound.org/people/nemaavla/sounds/318759/ |
+| loop_drone_g_97.flac | https://freesound.org/people/hullum/sounds/415570/ |
+| bass_trance_c.flac | http://freesound.org/people/ani_music/sounds/165329/ |
+| bass_voxy_c.flac | http://freesound.org/people/ani_music/sounds/165325/ |
+| bass_hit_c.flac | http://freesound.org/people/oceanictrancer/sounds/211614/ |
+| guit_em9.flac | http://www.freesound.org/people/Sub-d/sounds/46992/ |
+| guit_harmonics.flac | http://freesound.org/people/BStateham/sounds/141524/ |
+| ambi_piano.flac | http://freesound.org/people/RutgerMuller/sounds/51245/ |
+| ambi_choir.flac | http://freesound.org/people/Exsomniel/sounds/207809/ |
+| elec_chime.flac | http://www.freesound.org/people/looppool/sounds/13138/ |
+| perc_bell.flac | http://freesound.org/people/AlaskaRobotics/sounds/221515/ |
+| misc_cineboom.flac | http://freesound.org/people/Northern_Monkey/sounds/177242/ |
+| perc_impact1.flac | https://freesound.org/people/hullum/sounds/415578/ |
+| perc_impact2.flac | https://freesound.org/people/hullum/sounds/415581/ |
+| ambi_swoosh.flac | http://freesound.org/people/Halgrimm/sounds/169867/ |
+| perc_swoosh.flac | https://freesound.org/people/hullum/sounds/415580/ |
+| perc_swash.flac | http://freesound.org/people/qubodup/sounds/60009/ |
+| ambi_dark_woosh.flac | http://freesound.org/people/EcoDTR/sounds/27281/ |
+| vinyl_backspin.flac | http://freesound.org/people/il112/sounds/182316/ |
+| vinyl_rewind.flac | http://freesound.org/people/TasmanianPower/sounds/162493/ |
+| ambi_drone.flac | http://freesound.org/people/Autistic%20Lucario/sounds/195341/ |
+| ambi_lunar_land.flac | http://freesound.org/people/maqsim/sounds/172157/ |
+| ambi_glass_rub.flac | http://freesound.org/people/ani_music/sounds/198403/ |
+| vinyl_hiss.flac | http://freesound.org/people/veezay/sounds/130393/ |
