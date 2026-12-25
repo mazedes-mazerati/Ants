@@ -5,7 +5,7 @@ import { decode } from './assets';
 import type { VoiceHandle } from './synth';
 
 export interface Zone { p: number; v: number; r?: number; f: string; d: number; t?: number; g?: number; a?: number; b?: number; n?: number; e?: number }
-interface Index { inst: Record<string, Zone[]>; raum: Record<string, { f: string; g: number; d: number }> }
+interface Index { inst: Record<string, Zone[]>; raum: Record<string, { f: string; g: number; d: number }>; pack?: Record<string, [number, number]> }
 
 export interface Sampled {
   name: string; cat: 'Tasten' | 'Streicher' | 'Lead' | 'Fläche' | 'Effekt'; hint: string; inst: string;
@@ -51,10 +51,20 @@ const bufs = new Map<string, AudioBuffer>(), jobs = new Map<string, Promise<void
 let active = 0; const wait: (() => void)[] = [];
 /** Höchstens acht Dateien gleichzeitig, damit der Start flüssig bleibt. */
 async function gate<T>(f: () => Promise<T>) { if (active >= 8) await new Promise<void>((ok) => wait.push(ok)); active++; try { return await f(); } finally { active--; wait.shift()?.(); } }
+const packs = new Map<string, Promise<Blob>>();
+const get = async (path: string) => { const r = await fetch(ROOT + path); if (!r.ok) throw new Error(String(r.status)); return r.blob(); };
+/** Eine Aufnahme als Datei. In der Online-Vorschau stecken alle Aufnahmen eines Instruments gebündelt in einer Datei (tools/vorschau.mjs). */
+async function raw(path: string): Promise<Blob> {
+  const at = index.pack?.[path], name = `${path.split('/')[0]}.bin`;
+  if (!at) return get(path);
+  let p = packs.get(name);
+  if (!p) packs.set(name, (p = get(name).catch((e) => { packs.delete(name); throw e; })));
+  return (await p).slice(at[0], at[0] + at[1]);
+}
 function fetchZone(path: string): Promise<void> {
   if (bufs.has(path)) return Promise.resolve();
   let j = jobs.get(path);
-  if (!j) jobs.set(path, (j = gate(async () => { const r = await fetch(ROOT + path); if (!r.ok) throw new Error(String(r.status)); bufs.set(path, await decode(await r.blob())); }).catch(() => {}).finally(() => { jobs.delete(path); })));
+  if (!j) jobs.set(path, (j = gate(async () => { bufs.set(path, await decode(await raw(path))); }).catch(() => {}).finally(() => { jobs.delete(path); })));
   return j;
 }
 
