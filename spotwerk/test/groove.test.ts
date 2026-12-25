@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type Clip, GROOVES, type GrooveId, MOVES, type Note, type Project, dice, endBeat, grooveAt, inScale, newProject, newTrack } from '../src/model';
 import { STYLES, applySpot, generateSpot } from '../src/generator';
 import { EVERY, appendScene, chordOn, linked, mirror, padNotes, resized, sceneAt, sectionsOf, setKey, spread, stepNotes, suggest, toggleStep, tuneStep } from '../src/groove';
+import { SOUNDS } from '../src/audio/catalog';
 import { clubLayout } from '../src/house';
 import { readNotes } from '../src/remote';
 
@@ -39,6 +40,7 @@ describe('House', () => {
     }
   });
   it('alle Töne liegen in der Tonart', () => { for (const id of HOUSE) { const p = track(id); for (const t of p.tracks) if (t.kind === 'synth' && !/^(fx-|real-stab)/.test(t.preset)) for (const a of p.arr.filter((x) => x.track === t.id)) for (const n of a.clip.notes!) expect(inScale(n.p, p.root, p.scale), `${id} ${t.name} ${n.p}`).toBe(true); } });
+  it('jedes Instrument spielt nur in seinem natürlichen Umfang', () => { const out = new Set<string>(); for (const id of HOUSE) for (let seed = 1; seed < 40; seed++) { const p = track(id, 60, seed); for (const t of p.tracks) { const r = t.kind === 'synth' && !/^fx-/.test(t.preset) ? SOUNDS[t.preset].range : undefined; if (r) for (const a of p.arr.filter((x) => x.track === t.id)) for (const n of a.clip.notes!) if (n.p < r[0] || n.p > r[1]) out.add(`${id} ${t.preset} ${n.p}`); } } expect([...out]).toEqual([]); });
   it('ein anderer Stil räumt Griffe und Groove wieder weg', () => { const p = applySpot(track('techhouse'), generateSpot({ style: 'signature', length: 30, seed: 1, energy: 0.5 })); expect(p.moves).toEqual([]); expect(p.groove).toBe('swing'); });
 });
 

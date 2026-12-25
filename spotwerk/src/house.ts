@@ -1,6 +1,7 @@
 /** Komponist für House. Der Groove entsteht aus Schichten: gerade Kick, geschichteter Clap, geschobene Hi-Hats, Percussion,
  *  Bass in den Lücken. Kurze Muster tragen Varianten in sich (Chance, jede x-te Runde), damit auch sechs Minuten leben. */
 import { type Clip, type Fx, type GrooveId, type Move, type MoveId, type Note, type Placement, SCALES, type ScaleId, type Track, clamp, flatFx, newTrack, uid } from './model';
+import { SOUNDS } from './audio/catalog';
 import type { Sec } from './premium';
 
 export type HouseId = 'house' | 'deephouse' | 'techhouse' | 'afrohouse';
@@ -270,6 +271,8 @@ export function composeHouse({ id, secs, root, scale, energy: E, r }: Job): Comp
     /* Beckenschlag zum Einsatz */
     if ((mode === 'peak' || (mode === 'groove' && i > 0)) && kickOn) { const k = arr.find((a) => a.track === T.kick.id && a.start === start); if (k && k.len > 8) { const head = structuredClone(k); head.id = uid(); head.len = 8; head.clip.id = uid(); head.clip.of = k.clip.name; head.clip.name = 'Kick, Einsatz'; head.clip.notes!.push({ p: 49, s: 0, l: 1, v: 0.6 }, ...(mode === 'peak' ? [{ p: 60, s: 0, l: 1, v: 0.6 }] : [])); k.start += 8; k.len -= 8; arr.push(head); } }
   });
+  /* Töne außerhalb des natürlichen Umfangs eines Instruments wandern eine Oktave hinein, sonst klingen Aufnahmen unecht */
+  for (const t of all) { const g = t.kind === 'synth' && !t.preset.startsWith('fx-') ? SOUNDS[t.preset]?.range : undefined; if (g) for (const c of [...t.slots, ...arr.filter((a) => a.track === t.id).map((a) => a.clip)]) for (const n of c?.notes ?? []) { while (n.p > g[1] && n.p - 12 >= g[0]) n.p -= 12; while (n.p < g[0] && n.p + 12 <= g[1]) n.p += 12; } }
   /* Clips derselben Spur dürfen sich nicht überlappen: Der spätere Einsatz (Wirbel, Fill) gewinnt */
   for (const t of all) { const mine = arr.filter((a) => a.track === t.id).sort((a, b) => a.start - b.start); mine.forEach((a, k) => { const n = mine[k + 1]; if (n && a.start + a.len > n.start + 1e-6) a.len = n.start - a.start; }); }
   return { tracks: all.filter((t) => arr.some((a) => a.track === t.id && a.len > 0.05)), arr: arr.filter((a) => a.len > 0.05), moves, swing: R.swing, groove: R.groove };
