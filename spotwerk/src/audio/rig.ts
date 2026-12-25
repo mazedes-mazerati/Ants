@@ -38,7 +38,8 @@ export class Strip {
   voices: VoiceHandle[] = []; hat: VoiceHandle | null = null; last: { pitch: number; end: number; v: VoiceHandle } | null = null;
   constructor(public ctx: BaseAudioContext, rig: Rig, live: boolean) {
     const g = () => ctx.createGain(), f = (type: BiquadFilterType, freq: number, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.automationRate = 'k-rate'; n.frequency.value = freq; n.Q.value = q; return n; };
-    this.input = g(); this.sweep = f('lowpass', 20000, 1); this.low = f('lowshelf', 140); this.mid = f('peaking', 1100, 0.7); this.high = f('highshelf', 5200);
+    // Immer zweikanalig: Wechselt die Kanalzahl mitten im Klang, setzt der Browser alle Filter zurück (Knackser) und der Panner springt um 3 dB
+    this.input = g(); this.input.channelCount = 2; this.input.channelCountMode = 'explicit'; this.sweep = f('lowpass', 20000, 1); this.low = f('lowshelf', 140); this.mid = f('peaking', 1100, 0.7); this.high = f('highshelf', 5200);
     this.lp = f('lowpass', 20000, 1.5); this.hp = f('highpass', 10, 1.5); this.pre = g(); this.shaper = ctx.createWaveShaper(); this.post = g();
     this.comp = ctx.createDynamicsCompressor(); this.makeup = g(); this.pump = g(); this.ramp = g(); this.fader = g(); this.pan = ctx.createStereoPanner(); this.out = g(); this.rev = g(); this.dly = g();
     this.comp.knee.value = 0;
@@ -66,23 +67,26 @@ export class Rig {
   strips = new Map<string, Strip>();
   reverbIn: GainNode; delayIn: GainNode; music: GainNode; other: GainNode; duck: GainNode; duckEq: BiquadFilterNode; sum: GainNode;
   private conv: ConvolverNode; private wet: GainNode; private space: SpaceId | null = null;
-  private dL: DelayNode; private dR: DelayNode; private tLow: BiquadFilterNode; private tHigh: BiquadFilterNode; private glue: DynamicsCompressorNode; private glueGain: GainNode;
+  private dL: DelayNode; dLoop: DelayNode; private dR: DelayNode; private tLow: BiquadFilterNode; private tHigh: BiquadFilterNode; private glue: DynamicsCompressorNode; private glueGain: GainNode;
   master: GainNode;
   /** Zeitbezug: Beat b0 erklingt zur Kontextzeit t0. */
   t0 = 0; b0 = 0; bpm = 120; project!: Project;
 
   constructor(public ctx: BaseAudioContext, private live: boolean) {
-    const g = (v = 1) => { const n = ctx.createGain(); n.gain.value = v; return n; };
-    const f = (type: BiquadFilterType, freq: number, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = freq; n.Q.value = q; return n; };
+    // Auch hier überall fest zweikanalig, sonst verliert das Echo bei jedem Kanalwechsel seinen Speicher und zwei Exporte klingen verschieden
+    const two = <N extends AudioNode>(n: N) => { n.channelCount = 2; n.channelCountMode = 'explicit'; return n; };
+    const g = (v = 1) => { const n = two(ctx.createGain()); n.gain.value = v; return n; };
+    const f = (type: BiquadFilterType, freq: number, q = 0.7) => { const n = two(ctx.createBiquadFilter()); n.type = type; n.frequency.value = freq; n.Q.value = q; return n; };
     this.reverbIn = g(); this.delayIn = g(); this.music = g(); this.other = g(); this.duck = g(); this.sum = g(); this.duckEq = f('peaking', 2600, 0.6);
     const ret = g(0.9), rhp = f('highpass', 160, 0.5);
-    this.conv = ctx.createConvolver(); this.wet = ret;
+    this.conv = two(ctx.createConvolver()); this.wet = ret;
     this.reverbIn.connect(rhp).connect(this.conv).connect(ret).connect(this.music);
-    // Ping-Pong-Delay im Tempo
-    this.dL = ctx.createDelay(2); this.dR = ctx.createDelay(2);
-    const fb = g(0.42), dhp = f('highpass', 320), dlp = f('lowpass', 4200), pl = ctx.createStereoPanner(), pr = ctx.createStereoPanner();
+    // Ping-Pong-Delay im Tempo. Die Schleife hat genau einen Ausgang (echo): Bei zweien wählt der Browser die Rechenreihenfolge
+    // zufällig und die Echos sitzen von Export zu Export um 2,7 ms anders
+    this.dL = two(ctx.createDelay(2)); this.dR = two(ctx.createDelay(2)); this.dLoop = two(ctx.createDelay(4));
+    const echo = g(), fb = g(0.42), dhp = f('highpass', 320), dlp = f('lowpass', 4200), pl = two(ctx.createStereoPanner()), pr = two(ctx.createStereoPanner());
     pl.pan.value = -0.75; pr.pan.value = 0.75;
-    this.delayIn.connect(dhp).connect(dlp).connect(this.dL); this.dL.connect(this.dR).connect(fb).connect(this.dL);
+    this.delayIn.connect(dhp).connect(dlp).connect(echo); echo.connect(this.dLoop).connect(fb).connect(echo); echo.connect(this.dL).connect(this.dR);
     this.dL.connect(pl).connect(this.music); this.dR.connect(pr).connect(this.music);
     const dr = g(0.12); this.dR.connect(dr).connect(this.reverbIn);
     this.music.connect(this.duckEq).connect(this.duck).connect(this.sum); this.other.connect(this.sum);
@@ -91,7 +95,6 @@ export class Rig {
     // Bass in die Mitte: Die Seiten verlieren alles unter 110 Hz, so bleibt der Tiefton überall stabil
     const sp = ctx.createChannelSplitter(2), mg = ctx.createChannelMerger(2), mid = g(0.5), side = g(0.5), neg = g(-1), shp = f('highpass', 110, 0.5), inv = g(-1);
     for (const n of [mid, side, neg, shp, inv]) { n.channelCount = 1; n.channelCountMode = 'explicit'; }
-    this.sum.channelCount = 2; this.sum.channelCountMode = 'explicit';
     this.sum.connect(sp); sp.connect(mid, 0); sp.connect(mid, 1); sp.connect(side, 0); sp.connect(neg, 1); neg.connect(side); side.connect(shp);
     mid.connect(mg, 0, 0); shp.connect(mg, 0, 0); mid.connect(mg, 0, 1); shp.connect(inv).connect(mg, 0, 1);
     mg.connect(this.tLow).connect(this.tHigh).connect(this.glue).connect(this.glueGain).connect(this.master);
@@ -129,7 +132,7 @@ export class Rig {
       set(s.rev.gain, x.rev ** 1.5); set(s.dly.gain, x.dly ** 1.5);
     }
     const spb = 60 / p.bpm;
-    set(this.dL.delayTime, Math.min(1.9, spb * 0.75)); set(this.dR.delayTime, Math.min(1.9, spb * 0.75));
+    set(this.dL.delayTime, Math.min(1.9, spb * 0.75)); set(this.dR.delayTime, Math.min(1.9, spb * 0.75)); set(this.dLoop.delayTime, 2 * Math.min(1.9, spb * 0.75));
     set(this.tLow.gain, -p.master.tone * 4); set(this.tHigh.gain, p.master.tone * 4);
     const g = p.master.glue, th = -6 - 20 * g, ra = 1 + 2 * g;
     set(this.glue.threshold, th); set(this.glue.ratio, ra); set(this.glueGain.gain, dbToGain(th * (1 - 1 / ra) * 0.45)); set(this.master.gain, dbToGain(p.master.vol));
@@ -151,9 +154,10 @@ export class Rig {
   private shape(strip: Strip, s: Span) {
     const pl = s.place!, start = s.stop - pl.len;
     if (!(s.first || (start >= s.from && start < s.to))) return;
-    const b = Math.max(start, s.from), x = (b - start) / pl.len, t = Math.max(this.timeOf(b), this.ctx.currentTime), e = Math.max(t + 0.01, this.timeOf(s.stop));
+    const b = Math.max(start, s.from), x = (b - start) / pl.len, t = Math.max(this.timeOf(b), this.ctx.currentTime), e = Math.max(t + 0.01, this.timeOf(s.stop) - 0.002), clear = Math.max(0, t - 0.001);
     const F = (v: number) => 90 * 2 ** (clamp(v, 0, 1) * 7.8), sw = strip.sweep.frequency, ra = strip.ramp.gain;
-    sw.cancelScheduledValues(t); ra.cancelScheduledValues(t);
+    // Die Fahrt davor endet 2 ms vor dem Clipwechsel und darf hier nicht mit gelöscht werden, sonst springt sie zurück
+    sw.cancelScheduledValues(clear); ra.cancelScheduledValues(clear);
     if (pl.sweep) { sw.setValueAtTime(F(pl.sweep[0] + (pl.sweep[1] - pl.sweep[0]) * x), t); sw.exponentialRampToValueAtTime(F(pl.sweep[1]), e); } else sw.setValueAtTime(20000, t);
     if (pl.ramp) { ra.setValueAtTime(Math.max(0.001, dbToGain(pl.ramp[0] + (pl.ramp[1] - pl.ramp[0]) * x)), t); ra.exponentialRampToValueAtTime(Math.max(0.001, dbToGain(pl.ramp[1])), e); } else ra.setValueAtTime(1, t);
   }

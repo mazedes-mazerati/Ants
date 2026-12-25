@@ -6,7 +6,13 @@ import { type Loudness, normalize, wav, zip } from './dsp';
 import { COMP_LATENCY, Rig } from './rig';
 import { SAMPLED, SAMPLED_KITS, loadInstruments } from './sampler';
 
+/** Für eine Einzelspur reicht es, sie selbst zu rechnen, dazu nur, was sie steuert: Kicks fürs Pumpen, Sprache fürs Absenken. */
+function only(p: Project, id: string): Project {
+  const me = p.tracks.find((t) => t.id === id), keep = new Set(p.tracks.filter((t) => t.id === id || (me?.pump && t.kind === 'drums') || (me?.role === 'music' && t.role === 'voice')).map((t) => t.id));
+  return { ...p, tracks: p.tracks.filter((t) => keep.has(t.id)), arr: p.arr.filter((a) => keep.has(a.track)) };
+}
 export async function mixdown(p: Project, seconds: number, solo?: string): Promise<Float32Array<ArrayBuffer>[]> {
+  if (solo) p = only(p, solo);
   await Promise.all([loadAll(p), loadInstruments(p)]);
   const lat = Math.round(2 * COMP_LATENCY * RATE), n = Math.round(seconds * RATE), ctx = new OfflineAudioContext(2, n + lat, RATE), rig = new Rig(ctx, false);
   rig.sync(p, solo); rig.master.connect(ctx.destination);
@@ -23,7 +29,11 @@ export async function mixdown(p: Project, seconds: number, solo?: string): Promi
 }
 export interface Mix { ch: Float32Array<ArrayBuffer>[]; before: Loudness; after: Loudness; reduction: number; seconds: number }
 export async function master(p: Project, seconds: number, target: TargetId): Promise<Mix> {
-  const ch = await mixdown(p, seconds), t = TARGETS[target], r = normalize(ch, RATE, t.lufs, t.peak);
+  return finish(await mixdown(p, seconds), seconds, target);
+}
+/** Bringt einen fertigen Mix auf Ziel-Lautheit. */
+export function finish(ch: Float32Array<ArrayBuffer>[], seconds: number, target: TargetId): Mix {
+  const t = TARGETS[target], r = normalize(ch, RATE, t.lufs, t.peak);
   return { ch, seconds, ...r };
 }
 export const wavBlob = (ch: Float32Array[]) => new Blob([wav(ch, RATE, 24)], { type: 'audio/wav' });

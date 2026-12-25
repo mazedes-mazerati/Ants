@@ -25,14 +25,18 @@ const run = async (style) => {
     const tot = e.reduce((a, b) => a + b, 0);
     const stems = [];
     if (!quick) for (const t of p.tracks) { const m = measure((await mixdown(p, L, t.id)).map((c) => c.subarray(A, B)), 48000); stems.push([t.name, +m.integrated.toFixed(1), +m.truePeak.toFixed(1)]); }
+    // Knackser: einzelne Sprünge weit über der Umgebung, an denen gar keine Note beginnt
+    const starts = p.arr.flatMap((a) => (a.clip.notes ?? []).flatMap((q) => { const o = []; for (let s = a.start + q.s; s < a.start + a.len; s += a.clip.len) { o.push((s * 60) / p.bpm); if (!a.clip.loop) break; } return o; })), W = 480, med = [], top = [];
+    for (let o = 0; o + W + 3 < mix[0].length; o += W) { const d = Array.from({ length: W }, (_, i) => { const x = mix[0], k = o + i; return Math.abs(x[k + 3] - 3 * x[k + 2] + 3 * x[k + 1] - x[k]); }).sort((a, b) => a - b); med.push(d[W >> 1]); top.push(d[W - 1]); }
+    const clicks = top.map((v, i) => [i / 100, v, v / Math.max(med[i - 1] ?? 0, med[i + 1] ?? 0, 1e-5)]).filter(([t, v, r]) => r > 60 && v > 0.01 && !starts.some((s) => s > t - 0.015 && s < t + 0.03)).map((c) => c[0]);
     let corr = 0, l2 = 0, r2 = 0; for (let i = 0; i < mix[0].length; i++) { corr += mix[0][i] * mix[1][i]; l2 += mix[0][i] ** 2; r2 += mix[1][i] ** 2; }
     const n = normalize(mix, 48000, -14, -1);
     let wav = null; if (save) { const b = new Uint8Array(await wavBlob(mix).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); wav = btoa(s); }
-    return { bpm: p.bpm, ms: Math.round(ms), I: before.integrated, tp: before.truePeak, corr: corr / Math.sqrt(l2 * r2), bands: e.map((x) => +(10 * Math.log10(x / tot)).toFixed(1)), stems, red: n.reduction, out: n.after, wav };
+    return { bpm: p.bpm, ms: Math.round(ms), I: before.integrated, tp: before.truePeak, corr: corr / Math.sqrt(l2 * r2), bands: e.map((x) => +(10 * Math.log10(x / tot)).toFixed(1)), stems, clicks, red: n.reduction, out: n.after, wav };
   }, { style, save, quick, L, seed });
   await page.close();
   if (res.wav) writeFileSync(`${out}${style}.wav`, Buffer.from(res.wav, 'base64'));
-  return `${style.padEnd(10)} ${res.bpm} BPM  roh ${res.I.toFixed(1)} LUFS / ${res.tp.toFixed(1)} dBTP  Korrelation ${res.corr.toFixed(2)}  Limiter ${res.red.toFixed(1)} dB → ${res.out.integrated.toFixed(1)} LUFS / ${res.out.truePeak.toFixed(1)}  (${res.ms} ms)\n   Bänder 20·60·120·250·500·1k·2k·4k·8k: ${res.bands.join(' ')}\n   ${res.stems.map((s) => `${s[0]} ${s[1]}/${s[2]}`).join('  ')}`;
+  return `${style.padEnd(10)} ${res.bpm} BPM  roh ${res.I.toFixed(1)} LUFS / ${res.tp.toFixed(1)} dBTP  Korrelation ${res.corr.toFixed(2)}  Limiter ${res.red.toFixed(1)} dB → ${res.out.integrated.toFixed(1)} LUFS / ${res.out.truePeak.toFixed(1)}  ${res.clicks.length ? `KNACKSER bei ${res.clicks.join(', ')} s` : 'knackfrei'}  (${res.ms} ms)\n   Bänder 20·60·120·250·500·1k·2k·4k·8k: ${res.bands.join(' ')}\n   ${res.stems.map((s) => `${s[0]} ${s[1]}/${s[2]}`).join('  ')}`;
 };
 const styles = names.length ? names : ['signature', 'keynote', 'couture', 'house', 'techno', 'energy', 'upbeat', 'cinematic', 'hiphop', 'luxury'];
 const queue = [...styles]; await Promise.all([0, 1, 2, 3].map(async () => { for (let s; (s = queue.shift()); ) console.log(await run(s)); }));

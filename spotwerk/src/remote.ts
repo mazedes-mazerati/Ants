@@ -8,7 +8,7 @@ import { DRUMKITS, SOUNDS } from './audio/catalog';
 import { type LibItem, builtinAsset, library } from './audio/assets';
 import { bands, measure } from './audio/dsp';
 import { engine } from './audio/engine';
-import { fileBase, master, mixdown, rights, rightsWarnings, stems, videoWithMusic, wavBlob } from './audio/render';
+import { fileBase, finish, master, mixdown, rights, rightsWarnings, stems, videoWithMusic, wavBlob } from './audio/render';
 import { MACROS } from './audio/synth';
 import { STYLES } from './generator';
 import { edit, get, project, projectFile, redo, toast, trackById, ui, undo } from './store';
@@ -186,7 +186,7 @@ export const commands: Record<string, (a: Args) => unknown> = {
   messen: async (a) => {
     const p = project(), T = p.length, spb = 60 / p.bpm, t = oneOf(a.ziel ?? p.master.target, Object.keys(TARGETS) as TargetId[], 'Ziel');
     if (!p.arr.length) fail('Das Arrangement ist leer.');
-    const m = await master(p, T, t), raw = await mixdown(p, T), cut = (c: Float32Array[], von: number, bis: number) => c.map((x) => x.subarray(Math.round(von * 48000), Math.round(bis * 48000)));
+    const raw = await mixdown(p, T), m = finish(raw.map((c) => c.slice()), T, t), cut = (c: Float32Array[], von: number, bis: number) => c.map((x) => x.subarray(Math.round(von * 48000), Math.round(bis * 48000)));
     const von = num(a.von ?? 0, 0, 1e5, 'von') * spb, bis = Math.min(T, num(a.bis ?? endBeat(p), 0, 1e5, 'bis') * spb);
     if (bis - von < 0.4) fail('Der Messbereich ist zu kurz (mindestens 0,4 Sekunden).');
     const edges = [...new Set([0, ...p.arr.filter((x) => x.len >= 8 && x.start * spb < T - 1).map((x) => r3(x.start))])].sort((x, y) => x - y).filter((x, i, l) => !i || x - l[i - 1] >= 4);

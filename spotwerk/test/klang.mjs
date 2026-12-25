@@ -23,7 +23,7 @@ const run = async (page, id) => {
         let on = 0; while (on < n && Math.abs(x[on]) < pk * 0.1) on++;
         const f0 = 440 * 2 ** ((p - 69) / 12), from = Math.round((slow ? 1 : 0.12) * 48000), N = Math.min(n - from, slow ? 72000 : 48000);
         const mag = (f) => { let re = 0, im = 0; const w = (2 * Math.PI * f) / 48000, c = Math.cos(w), sn = Math.sin(w); let cr = 1, ci = 0; for (let k = 0; k < N; k++) { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * k) / N), v = x[from + k] * h; re += v * cr; im += v * ci; const t = cr * c - ci * sn; ci = cr * sn + ci * c; cr = t; } return Math.hypot(re, im); };
-        const best = (f) => { let m = 0, at = 0; for (let c = -60; c <= 60; c += 6) { const v = mag(f * 2 ** (c / 1200)); if (v > m) { m = v; at = c; } } return [m, at]; };
+        const best = (f) => { let m = 0, e = 0, s = 0; for (let c = -66; c <= 66; c += 6) { const v = mag(f * 2 ** (c / 1200)); m = Math.max(m, v); e += v * v; s += v * v * c; } return [m, Math.round(s / (e || 1))]; }; // Schwerpunkt statt Maximum, sonst täuscht Vibrato
         const h = [1, 2, 3].map((k) => best(f0 * k)), half = Math.max(best(f0 / 2)[0], best(f0 * 1.5)[0]), lead = h[0][0] > Math.max(h[1][0], h[2][0]) * 0.15 ? h[0] : h[1][0] > h[2][0] ? h[1] : h[2];
         const lv = measure([L.subarray(a, a + n), R.subarray(a, a + n)], 48000).momentaryMax;
         out.push({ p, vel, ct: lead[1], tief: 20 * Math.log10(half / Math.max(...h.map((q) => q[0]))), grund: 20 * Math.log10(h[0][0] / Math.max(...h.map((q) => q[0]))), lv, on: on / 48 - 50, still: pk < 1e-4 });

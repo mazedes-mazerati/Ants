@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "spotwerk": {
+      "command": "node",
+      "args": ["spotwerk/server/mcp.mjs"]
+    }
+  }
+}

@@ -295,6 +295,15 @@ JOBS = {
     'swell': [(swell, (i, f, n)) for i, (f, n) in enumerate([(f'{P}/Suspended Cymbal 1/susCymb1_cresc_{s}s.wav', n) for s, n in (('1.5', 1.4), ('2', 2.2), ('4', 3.8), ('7.5', 7))])],
 }
 def run(j): f, a = j; return f(*a)
+def centre(a):
+    """Tonhöhen-Schwerpunkt der fertigen Datei in Cent. Vibrato und mehrere Spieler mitteln sich dabei heraus."""
+    inst, z = a; x = load(os.path.join(OUT, inst, z['f'])).mean(1); held = 'b' in z; s = int((1.0 if held else 0.06) * SR); x = x[s:s + int((8 if held else 0.5) * SR)]
+    n = 1 << 20; X = np.abs(np.fft.rfft(x * np.hanning(len(x)), n)) ** 2; f0 = 440 * 2 ** ((z['p'] - 69) / 12); num = den = 0
+    for k in range(1, 7):
+        f = f0 * k
+        if f > 9000: break
+        i = np.arange(int(f * 2 ** (-65 / 1200) * n / SR), int(f * 2 ** (65 / 1200) * n / SR) + 1); num += (1200 * np.log2(i * SR / n / f) * X[i]).sum(); den += X[i].sum()
+    return round(float(num / den), 1)
 if __name__ == '__main__':
     only = sys.argv[3:]; idx = os.path.join(OUT, 'index.json'); os.makedirs(OUT, exist_ok=True); index = json.load(open(idx)) if os.path.exists(idx) else dict(inst={}, raum={})
     with Pool(4) as pool:
@@ -305,6 +314,12 @@ if __name__ == '__main__':
             for k in [k for k in index['inst'] if k.startswith('kit-')]: del index['inst'][k]
             for k, z in pool.map(kit_one, kits(), 1): index['inst'].setdefault(k, []).append(z)
             print('kits', flush=True)
+        if not only or 'nachstimmen' in only:  # Gruppenklänge erst am fertigen Ergebnis stimmen
+            zs = [(i, z) for i in ('strings', 'horns', 'spic', 'pizz', 'cloud-silk', 'cloud-glass', 'cloud-haze') for z in index['inst'].get(i, [])]
+            for (_, z), c in zip(zs, pool.map(centre, zs, 4)):
+                z.pop('t', None)
+                if abs(c) > 4: z['t'] = c
+            print('nachstimmen', len(zs), flush=True)
     if not only or 'raum' in only:
         index['raum'] = dict([room('studio', [(125, 0.7), (500, 0.75), (2000, 0.7), (6000, 0.5), (12000, 0.32)], 0.006, (7.5, 5.4, 3.4, 2.6, 2.1, 1.5, 4.6, 3.4, 1.4), 0.02, 3), room('saal', [(125, 2.7), (500, 2.5), (2000, 2.1), (6000, 1.25), (12000, 0.7)], 0.022, (28, 18, 12, 9, 6, 2, 17, 9.5, 2.4), 0.05, 7), room('weite', [(125, 5.6), (500, 5.8), (2000, 4.6), (6000, 2.4), (12000, 1.1)], 0.045, (46, 30, 22, 14, 9, 3, 30, 16, 3), 0.12, 11)])
     json.dump(index, open(idx, 'w'), separators=(',', ':'), sort_keys=True); print('fertig')

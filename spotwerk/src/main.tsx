@@ -7,7 +7,7 @@ import { loadAll } from './audio/assets';
 import { engine } from './audio/engine';
 import { mixdown } from './audio/render';
 import { applySpot, generateSpot } from './generator';
-import { dropFiles, duplicate, removeSelection, split } from './actions';
+import { buildSpot, dropFiles, duplicate, removeSelection, split } from './actions';
 import { connectRemote } from './remote';
 import { edit, get, project, redo, replaceProject, restore, ui, undo, useStore } from './store';
 import { buildThumbs } from './video';
@@ -66,4 +66,4 @@ async function boot() {
   if (project().video) void buildThumbs(project().video!, () => ui({})).catch(() => {});
 }
 void boot();
-if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { spotwerk: { engine, get, project, edit, ui, dropFiles, mixdown } });
+if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { spotwerk: { engine, get, project, edit, ui, dropFiles, mixdown, buildSpot } });

@@ -105,6 +105,16 @@ export async function warmNotes(preset: string, notes: number[], vel = 0.8): Pro
 export function spaceBuffer(id: SpaceId): { buf: AudioBuffer; gain: number } | null { const s = index.raum[id], buf = s && bufs.get(`raum/${s.f}`); return buf ? { buf, gain: db(s.g) } : null; }
 export async function loadSpace(id: SpaceId) { await ready; const s = index.raum[id]; if (s) await fetchZone(`raum/${s.f}`); return spaceBuffer(id); }
 
+/** Gestrichene und geblasene Töne schwellen langsam an. So viel Vorlauf überspringt der Sampler, damit der Einsatz auf dem Schlag liegt. */
+const leads = new WeakMap<AudioBuffer, number>();
+function lead(b: AudioBuffer): number {
+  let s = leads.get(b);
+  if (s === undefined) {
+    const d = b.getChannelData(0), W = 480, env = Array.from({ length: Math.min(200, Math.floor(d.length / W)) }, (_, i) => { let e = 0; for (let k = i * W; k < (i + 1) * W; k++) e += d[k] * d[k]; return Math.sqrt(e / W); }), full = [...env].sort((x, y) => x - y)[Math.floor(env.length * 0.6)] ?? 0;
+    leads.set(b, (s = Math.min(0.4, Math.max(0, env.findIndex((e) => e > full * 0.35) * 0.01 - 0.02))));
+  }
+  return s;
+}
 /** Kleiner, reproduzierbarer Zufall je Anschlag: kein Ton gleicht exakt dem vorigen. */
 const jitter = (n: number, k: number) => { const x = Math.sin(n * 127.1 + k * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
 
@@ -137,7 +147,7 @@ export function playSampled(ctx: BaseAudioContext, out: AudioNode, preset: strin
   if (loop) { src.loop = true; src.loopStart = z.a!; src.loopEnd = z.b!; }
   const letGo = s.ring ? Math.max(off, t + 0.25) : off, tail = s.ring ? Math.max(rel, 0.5) : rel, end = loop ? letGo + tail * 1.6 : Math.min(natural, letGo + tail * 1.6);
   if (loop || letGo < natural) g.gain.setTargetAtTime(0, letGo, tail / 3.2);
-  src.start(t); src.stop(Math.max(t + 0.03, end)); src.onended = () => g.disconnect();
+  src.start(t, s.atk > 0.02 && s.cat === 'Streicher' ? lead(buf) : 0); src.stop(Math.max(t + 0.03, end)); src.onended = () => g.disconnect();
   return { end, stop(at) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0, at, 0.03); try { src.stop(at + 0.2); } catch { /* schon beendet */ } } };
 }
 
