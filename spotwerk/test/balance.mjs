@@ -1,22 +1,22 @@
-// Rendert jeden Stil im Browser und misst Pegel je Spur. Aufruf: node test/balance.mjs [stil] [--wav] [--mix] (--mix lässt die Einzelspuren weg)
+// Rendert jeden Stil im Browser und misst Pegel je Spur. Aufruf: node test/balance.mjs [stil …] [--len=30] [--seed=3] [--wav] [--mix] (--mix lässt die Einzelspuren weg)
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
 
-const only = process.argv.slice(2).find((a) => !a.startsWith('--')), save = process.argv.includes('--wav'), quick = process.argv.includes('--mix');
-const server = await createServer({ server: { port: 4491 }, logLevel: 'error' });
+const names = process.argv.slice(2).filter((a) => !a.startsWith('--')), L = Number(process.argv.find((a) => a.startsWith('--len='))?.slice(6) ?? 15), seed = Number(process.argv.find((a) => a.startsWith('--seed='))?.slice(7) ?? 3), port = Number(process.env.PORT ?? 4491), save = process.argv.includes('--wav'), quick = process.argv.includes('--mix');
+const server = await createServer({ server: { port }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch(), out = new URL('./out/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const run = async (style) => {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('FEHLER', e.message));
-  await page.goto('http://127.0.0.1:4491/');
-  const res = await page.evaluate(async ({ style, save, quick }) => {
+  await page.goto(`http://127.0.0.1:${port}/`);
+  const res = await page.evaluate(async ({ style, save, quick, L, seed }) => {
     const { generateSpot, applySpot } = await import('/src/generator.ts'), { newProject } = await import('/src/model.ts');
     const { mixdown, wavBlob } = await import('/src/audio/render.ts'), { measure, normalize } = await import('/src/audio/dsp.ts');
-    const L = 15, spot = generateSpot({ style, length: L, seed: 3, energy: 0.65 }), p = applySpot(newProject(), spot), t0 = performance.now(), pk = spot.sections.find((x) => x.sec === 'peak'), A = Math.round((pk.start * 60 / p.bpm) * 48000), B = Math.round(((pk.start + pk.len) * 60 / p.bpm) * 48000);
+    const spot = generateSpot({ style, length: L, seed, energy: 0.65 }), p = applySpot(newProject(), spot), t0 = performance.now(), pk = spot.sections.find((x) => x.sec === 'peak'), A = Math.round((pk.start * 60 / p.bpm) * 48000), B = Math.round(((pk.start + pk.len) * 60 / p.bpm) * 48000);
     const mix = await mixdown(p, L), ms = performance.now() - t0, before = measure(mix, 48000);
     // Bandenergie des Höhepunkts über einfache DFT-Bänder
     const N = 16384, bands = [[20, 60], [60, 120], [120, 250], [250, 500], [500, 1000], [1000, 2000], [2000, 4000], [4000, 8000], [8000, 16000]], e = bands.map(() => 0);
@@ -29,11 +29,11 @@ const run = async (style) => {
     const n = normalize(mix, 48000, -14, -1);
     let wav = null; if (save) { const b = new Uint8Array(await wavBlob(mix).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); wav = btoa(s); }
     return { bpm: p.bpm, ms: Math.round(ms), I: before.integrated, tp: before.truePeak, corr: corr / Math.sqrt(l2 * r2), bands: e.map((x) => +(10 * Math.log10(x / tot)).toFixed(1)), stems, red: n.reduction, out: n.after, wav };
-  }, { style, save, quick });
+  }, { style, save, quick, L, seed });
   await page.close();
   if (res.wav) writeFileSync(`${out}${style}.wav`, Buffer.from(res.wav, 'base64'));
   return `${style.padEnd(10)} ${res.bpm} BPM  roh ${res.I.toFixed(1)} LUFS / ${res.tp.toFixed(1)} dBTP  Korrelation ${res.corr.toFixed(2)}  Limiter ${res.red.toFixed(1)} dB → ${res.out.integrated.toFixed(1)} LUFS / ${res.out.truePeak.toFixed(1)}  (${res.ms} ms)\n   Bänder 20·60·120·250·500·1k·2k·4k·8k: ${res.bands.join(' ')}\n   ${res.stems.map((s) => `${s[0]} ${s[1]}/${s[2]}`).join('  ')}`;
 };
-const styles = only ? [only] : ['house', 'techno', 'energy', 'upbeat', 'cinematic', 'hiphop', 'luxury'];
+const styles = names.length ? names : ['signature', 'keynote', 'couture', 'house', 'techno', 'energy', 'upbeat', 'cinematic', 'hiphop', 'luxury'];
 const queue = [...styles]; await Promise.all([0, 1, 2, 3].map(async () => { for (let s; (s = queue.shift()); ) console.log(await run(s)); }));
 await browser.close(); await server.close();

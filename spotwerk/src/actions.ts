@@ -2,8 +2,7 @@
 import { type AssetMeta, type Clip, type Id, type Kind, type Marker, type Project, type Role, type Source, type Track, clamp, cloneClip, contentEnd, endBeat, newTrack, trackColor, uid } from './model';
 import { addAsset, blobs, bpmFromName, loadAsset } from './audio/assets';
 import { engine } from './audio/engine';
-import { KITS } from './audio/drums';
-import { PATCHES } from './audio/synth';
+import { DRUMKITS, SOUNDS } from './audio/catalog';
 import { type SpotOptions, STYLES, applySpot, generateSpot } from './generator';
 import { busy, edit, get, project, replaceProject, select, selected, toast, trackById, ui } from './store';
 import { fitTempo, onBeat } from './tempofit';
@@ -21,7 +20,7 @@ export function setBpm(p: Project, bpm: number) {
 }
 
 export function addTrack(kind: Kind, over: Partial<Track> = {}): Id {
-  const p = project(), name = kind === 'drums' ? KITS[over.preset ?? '']?.name : kind === 'synth' ? PATCHES[over.preset ?? 'keys-rhodes']?.name : undefined;
+  const p = project(), name = kind === 'drums' ? DRUMKITS[over.preset ?? '']?.name : kind === 'synth' ? SOUNDS[over.preset ?? 'keys-rhodes']?.name : undefined;
   const t = newTrack(kind, { color: trackColor(p.tracks), ...(name ? { name } : {}), ...over });
   edit((d) => { d.tracks.push(t); });
   select({ track: t.id }, 'device');

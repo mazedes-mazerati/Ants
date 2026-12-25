@@ -4,9 +4,10 @@ import { type Project, TARGETS, type TargetId, fmtTime, noteName } from '../mode
 import { RATE, blobs, dbGet, loadAll } from './assets';
 import { type Loudness, normalize, wav, zip } from './dsp';
 import { COMP_LATENCY, Rig } from './rig';
+import { SAMPLED, SAMPLED_KITS, loadInstruments } from './sampler';
 
 export async function mixdown(p: Project, seconds: number, solo?: string): Promise<Float32Array<ArrayBuffer>[]> {
-  await loadAll(p);
+  await Promise.all([loadAll(p), loadInstruments(p)]);
   const lat = Math.round(2 * COMP_LATENCY * RATE), n = Math.round(seconds * RATE), ctx = new OfflineAudioContext(2, n + lat, RATE), rig = new Rig(ctx, false);
   rig.sync(p, solo); rig.master.connect(ctx.destination);
   // Abschnittsweise einplanen, damit nie der ganze Spot gleichzeitig im Audiograph hängt
@@ -57,9 +58,11 @@ const used = (p: Project) => {
   return Object.values(p.assets).filter((a) => ids.has(a.id));
 };
 export function rights(p: Project, seconds: number) {
+  const real = [...new Set(p.tracks.filter((t) => !t.sample && p.arr.some((a) => a.track === t.id)).map((t) => (SAMPLED[t.preset] ?? SAMPLED_KITS[t.preset])?.name).filter(Boolean))];
   const names = { spotwerk: 'Spotwerk', cc0: 'Gemeinfrei', import: 'Eigener Import', elevenlabs: 'ElevenLabs', artlist: 'Artlist', video: 'Video' };
   return [`RECHTENACHWEIS · ${p.name}`, `Länge ${fmtTime(seconds)} · ${p.bpm} BPM · Grundton ${noteName(p.root).replace(/-?\d+$/, '')}`, `Erstellt am ${new Date().toLocaleDateString('de-DE')}`, '',
-    'Synthesizer, Drumkits und Noten: in Spotwerk erzeugt, keine fremden Aufnahmen.', '', ...(used(p).length ? ['Verwendete Audiodateien:'] : ['Keine weiteren Audiodateien verwendet.']),
+    'Noten, Synthesizer und elektronische Drumkits: in Spotwerk erzeugt, keine fremden Aufnahmen.',
+    ...(real.length ? [`Aufgenommene Instrumente (${real.join(', ')}): Versilian Community Sample Library und VSCO 2 Community Edition, CC0 1.0, gemeinfrei, auch für Werbung in TV und Radio.`] : []), '', ...(used(p).length ? ['Verwendete Audiodateien:'] : ['Keine weiteren Audiodateien verwendet.']),
     ...used(p).map((a) => `- ${a.name} | ${names[a.source]} | ${a.license}${a.url ? ` | ${a.url}` : ''}${a.prompt ? ` | Prompt: ${a.prompt}` : ''}`), '', 'Diese Liste hilft beim Dokumentieren, ersetzt aber keine rechtliche Prüfung.'].join('\n');
 }
 

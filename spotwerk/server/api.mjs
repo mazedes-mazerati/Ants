@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs';
 import { chmod, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as remote from './fernsteuerung.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 try { process.loadEnvFile(join(ROOT, '.env')); } catch { /* keine .env vorhanden */ }
@@ -164,10 +165,11 @@ export async function handleApi(req, res) {
     if (!local(req.headers.host)) throw new Fail(403, 'Nur lokaler Zugriff.');
     const origin = `http://${req.headers.host}`;
     if (req.method !== 'GET' && (req.headers.origin !== origin || req.headers['x-spotwerk'] !== '1')) throw new Fail(403, 'Nur Aufrufe aus Spotwerk erlaubt.');
+    if (p.startsWith('/api/remote/') && ((req.headers.origin && req.headers.origin !== origin) || /cross-site|same-site/.test(req.headers['sec-fetch-site'] ?? ''))) throw new Fail(403, 'Nur Aufrufe aus Spotwerk erlaubt.');
     res.setHeader('cross-origin-resource-policy', 'same-origin');
     const route = `${req.method} ${p}`;
     switch (route) {
-      case 'GET /api/status': json(res, { elevenlabs: !!(await elevenKey()), artlistApi: !!(await artlistCreds()), artlistMcp: !!(await conf()).artlistMcp?.tokens, libraryPath: LIBRARY }); break;
+      case 'GET /api/status': json(res, { elevenlabs: !!(await elevenKey()), artlistApi: !!(await artlistCreds()), artlistMcp: !!(await conf()).artlistMcp?.tokens, libraryPath: LIBRARY, windows: remote.connected(), app: 'spotwerk', pid: process.pid }); break;
       case 'POST /api/settings': {
         const b = await readJson(req), patch = {};
         for (const k of ['elevenlabsKey', 'artlistId', 'artlistSecret']) if (typeof b[k] === 'string') patch[k] = b[k].trim() || undefined;
@@ -227,6 +229,17 @@ export async function handleApi(req, res) {
         const s = await stat(f).catch(() => null);
         if (!s?.isFile()) throw new Fail(404, 'Datei nicht gefunden.');
         res.writeHead(200, { 'content-type': type, 'content-length': s.size }); createReadStream(f).pipe(res); break;
+      }
+      // Fernsteuerung: Fenster (events, result, file, offer) und MCP-Dienst (call, offer)
+      case 'GET /api/remote/events': remote.listen(req, res); break;
+      case 'POST /api/remote/result': remote.answer(JSON.parse((await body(req, 20e6)).toString())); json(res, { ok: true }); break;
+      case 'POST /api/remote/file': json(res, { path: await remote.store(q.get('name') ?? 'export.bin', await body(req, 2e9)) }); break;
+      case 'POST /api/remote/offer': json(res, { ticket: remote.offer(q.get('name') ?? 'datei', req.headers['content-type'] ?? 'application/octet-stream', await body(req, 2e9)) }); break;
+      case 'GET /api/remote/offer': { const b = remote.fetchOffer(q.get('ticket') ?? ''); if (!b) throw new Fail(404, 'Die Datei wurde schon abgeholt.'); res.writeHead(200, { 'content-type': b.type, 'content-length': b.data.length, 'cache-control': 'no-store' }); res.end(b.data); break; }
+      case 'POST /api/remote/call': {
+        const b = await readJson(req);
+        try { json(res, { result: await remote.call(String(b.cmd), b.args) }); } catch (e) { throw new Fail(e.code === 'KEIN_FENSTER' ? 409 : 422, e.message); }
+        break;
       }
       default: throw new Fail(404, 'Unbekannte Adresse.');
     }

@@ -1,7 +1,8 @@
 /** Mischpult und Noten-Planung. Derselbe Code läuft live (AudioContext) und beim Export (OfflineAudioContext). */
-import { type Clip, type Placement, type Project, type Track, clamp, dbToGain, rng } from '../model';
+import { type Clip, type Placement, type Project, type SpaceId, type Track, clamp, dbToGain, rng } from '../model';
 import { getBuffer, speechOf, warped } from './assets';
 import { PAD_MIX, drumBuffer } from './drums';
+import { SAMPLED, SAMPLED_KITS, kitHit, loadSpace, playSampled, spaceBuffer } from './sampler';
 import { PATCHES, type VoiceHandle, playVoice } from './synth';
 
 /** Vorlauf der Kompressoren im Browser (6 ms je Stufe). Wird beim Export abgeschnitten. */
@@ -33,6 +34,7 @@ export class Strip {
   input: GainNode; sweep: BiquadFilterNode; low: BiquadFilterNode; mid: BiquadFilterNode; high: BiquadFilterNode; lp: BiquadFilterNode; hp: BiquadFilterNode;
   pre: GainNode; shaper: WaveShaperNode; post: GainNode; comp: DynamicsCompressorNode; makeup: GainNode; pump: GainNode; ramp: GainNode; fader: GainNode; pan: StereoPannerNode; out: GainNode;
   rev: GainNode; dly: GainNode; meter: AnalyserNode | null = null;
+  turns = new Map<number, number>();
   voices: VoiceHandle[] = []; hat: VoiceHandle | null = null; last: { pitch: number; end: number; v: VoiceHandle } | null = null;
   constructor(public ctx: BaseAudioContext, rig: Rig, live: boolean) {
     const g = () => ctx.createGain(), f = (type: BiquadFilterType, freq: number, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.automationRate = 'k-rate'; n.frequency.value = freq; n.Q.value = q; return n; };
@@ -55,11 +57,15 @@ export class Strip {
   dispose() { this.stopAll(this.ctx.currentTime); this.out.disconnect(); this.rev.disconnect(); this.dly.disconnect(); }
 }
 
+/** Spieler treffen nie alle exakt zugleich: 0 bis 9 ms später, je Ton verschieden, aber bei jedem Durchlauf gleich. */
+const loose = (beat: number, pitch: number) => { const x = Math.sin(beat * 91.7 + pitch * 47.3) * 43758.5453; return (x - Math.floor(x)) * 0.009; };
+
 export interface Span { track: Track; clip: Clip; origin: number; from: number; to: number; stop: number; first: boolean; place?: Placement }
 
 export class Rig {
   strips = new Map<string, Strip>();
   reverbIn: GainNode; delayIn: GainNode; music: GainNode; other: GainNode; duck: GainNode; duckEq: BiquadFilterNode; sum: GainNode;
+  private conv: ConvolverNode; private wet: GainNode; private space: SpaceId | null = null;
   private dL: DelayNode; private dR: DelayNode; private tLow: BiquadFilterNode; private tHigh: BiquadFilterNode; private glue: DynamicsCompressorNode; private glueGain: GainNode;
   master: GainNode;
   /** Zeitbezug: Beat b0 erklingt zur Kontextzeit t0. */
@@ -69,9 +75,9 @@ export class Rig {
     const g = (v = 1) => { const n = ctx.createGain(); n.gain.value = v; return n; };
     const f = (type: BiquadFilterType, freq: number, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = freq; n.Q.value = q; return n; };
     this.reverbIn = g(); this.delayIn = g(); this.music = g(); this.other = g(); this.duck = g(); this.sum = g(); this.duckEq = f('peaking', 2600, 0.6);
-    const conv = ctx.createConvolver(), ret = g(0.9), rhp = f('highpass', 220);
-    conv.buffer = impulse(ctx);
-    this.reverbIn.connect(rhp).connect(conv).connect(ret).connect(this.music);
+    const ret = g(0.9), rhp = f('highpass', 160, 0.5);
+    this.conv = ctx.createConvolver(); this.wet = ret;
+    this.reverbIn.connect(rhp).connect(this.conv).connect(ret).connect(this.music);
     // Ping-Pong-Delay im Tempo
     this.dL = ctx.createDelay(2); this.dR = ctx.createDelay(2);
     const fb = g(0.42), dhp = f('highpass', 320), dlp = f('lowpass', 4200), pl = ctx.createStereoPanner(), pr = ctx.createStereoPanner();
@@ -82,13 +88,29 @@ export class Rig {
     this.music.connect(this.duckEq).connect(this.duck).connect(this.sum); this.other.connect(this.sum);
     this.tLow = f('lowshelf', 180); this.tHigh = f('highshelf', 4500); this.glue = ctx.createDynamicsCompressor(); this.glueGain = g(); this.master = g();
     this.glue.knee.value = 0; this.glue.attack.value = 0.012; this.glue.release.value = 0.16;
-    this.sum.connect(this.tLow).connect(this.tHigh).connect(this.glue).connect(this.glueGain).connect(this.master);
+    // Bass in die Mitte: Die Seiten verlieren alles unter 110 Hz, so bleibt der Tiefton überall stabil
+    const sp = ctx.createChannelSplitter(2), mg = ctx.createChannelMerger(2), mid = g(0.5), side = g(0.5), neg = g(-1), shp = f('highpass', 110, 0.5), inv = g(-1);
+    for (const n of [mid, side, neg, shp, inv]) { n.channelCount = 1; n.channelCountMode = 'explicit'; }
+    this.sum.channelCount = 2; this.sum.channelCountMode = 'explicit';
+    this.sum.connect(sp); sp.connect(mid, 0); sp.connect(mid, 1); sp.connect(side, 0); sp.connect(neg, 1); neg.connect(side); side.connect(shp);
+    mid.connect(mg, 0, 0); shp.connect(mg, 0, 0); mid.connect(mg, 0, 1); shp.connect(inv).connect(mg, 0, 1);
+    mg.connect(this.tLow).connect(this.tHigh).connect(this.glue).connect(this.glueGain).connect(this.master);
+  }
+
+  /** Raumklang wechseln. Bis die Aufnahme geladen ist, springt ein berechneter Raum ein. */
+  private setSpace(id: SpaceId) {
+    if (id === this.space) return;
+    const s = spaceBuffer(id);
+    if (s) { this.conv.buffer = s.buf; this.wet.gain.value = { studio: 0.75, saal: 1, weite: 1.1 }[id]; this.space = id; return; }
+    if (!this.conv.buffer) this.conv.buffer = impulse(this.ctx);
+    if (this.live) void loadSpace(id).then((x) => { if (x && (this.project.master.space ?? 'saal') === id) this.setSpace(id); });
   }
 
   sync(p: Project, solo?: string) {
     const t = this.ctx.currentTime, smooth = this.live;
     const set = (a: AudioParam, v: number) => (smooth ? a.setTargetAtTime(v, t, 0.015) : a.setValueAtTime(v, 0));
     this.project = p; this.bpm = p.bpm;
+    this.setSpace(p.master.space ?? 'saal');
     const anySolo = p.tracks.some((x) => x.solo);
     for (const [id, s] of this.strips) if (!p.tracks.some((x) => x.id === id)) { s.dispose(); this.strips.delete(id); }
     for (const x of p.tracks) {
@@ -137,25 +159,32 @@ export class Rig {
   }
 
   private notes(strip: Strip, s: Span) {
-    const { clip, track } = s, k0 = clip.loop ? Math.floor((s.from - s.origin) / clip.len) : 0, k1 = clip.loop ? Math.floor((s.to - s.origin - 1e-9) / clip.len) : 0;
+    const { clip, track } = s, k0 = clip.loop ? Math.floor((s.from - s.origin) / clip.len) : 0, k1 = clip.loop ? Math.floor((s.to - s.origin - 1e-9) / clip.len) : 0, real = !track.sample && !!SAMPLED[track.preset] && !SAMPLED[track.preset].end;
     for (let k = Math.max(0, k0); k <= k1; k++) for (const n of clip.notes ?? []) {
       if (n.s >= clip.len) continue;
       const b = s.origin + k * clip.len + n.s;
       if (b < s.from - 1e-9 || b >= s.to - 1e-9 || b >= s.stop - 1e-9) continue;
       const six = Math.round(n.s * 4), sw = Math.abs(n.s * 4 - six) < 0.05 && six % 2 ? this.project.swing * 0.125 : 0;
-      this.hit(strip, track, n.p, n.v, this.timeOf(b + sw), (Math.min(n.l, s.stop - b, clip.len - n.s) * 60) / this.bpm);
+      this.hit(strip, track, n.p, n.v, this.timeOf(b + sw) + (real ? loose(b, n.p) : 0), (Math.min(n.l, s.stop - b, clip.len - n.s) * 60) / this.bpm);
     }
   }
 
   /** Eine Note auf einer Spur: Drum-Pad, Sampler oder Synth. */
   hit(strip: Strip, track: Track, pitch: number, vel: number, t: number, dur: number): VoiceHandle | null {
+    const turn = strip.turns.get(pitch) ?? Math.abs(Math.round(pitch * 7)) % 5;
+    strip.turns.set(pitch, turn + 1);
     if (track.kind === 'drums') {
-      const own = track.pads[pitch], buf = own ? getBuffer(own) : drumBuffer(this.ctx, track.preset, pitch);
+      const own = track.pads[pitch], real = own ? null : kitHit(track.preset, pitch, vel, turn), buf = own ? getBuffer(own) : (real?.buf ?? drumBuffer(this.ctx, SAMPLED_KITS[track.preset]?.base ?? track.preset, pitch));
       if (pitch === 36) this.pumpAt(t);
       if (!buf) return null;
-      const [mg, mp] = PAD_MIX[pitch] ?? [0.6, 0], v = this.sample(strip.input, buf, t, 0, buf.duration, 1, (0.18 + 0.82 * vel ** 1.5) * mg, mp);
+      const [mg, mp] = PAD_MIX[pitch] ?? [0.6, 0], v = this.sample(strip.input, buf, t, 0, buf.duration, 1, (0.18 + 0.82 * vel ** 1.5) * mg * (real?.gain ?? 1), mp);
       if (pitch === 42 || pitch === 46) { strip.hat?.stop(t); strip.hat = pitch === 46 ? v : null; }
       strip.voices.push(v);
+      return v;
+    }
+    if (!track.sample && SAMPLED[track.preset]) {
+      const v = playSampled(this.ctx, strip.input, track.preset, track.macros, pitch, vel, t, dur, turn);
+      if (v) strip.voices.push(v);
       return v;
     }
     let v: VoiceHandle;

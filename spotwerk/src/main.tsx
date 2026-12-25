@@ -8,6 +8,7 @@ import { engine } from './audio/engine';
 import { mixdown } from './audio/render';
 import { applySpot, generateSpot } from './generator';
 import { dropFiles, duplicate, removeSelection, split } from './actions';
+import { connectRemote } from './remote';
 import { edit, get, project, redo, replaceProject, restore, ui, undo, useStore } from './store';
 import { buildThumbs } from './video';
 import { Arrange } from './ui/Arrange';
@@ -54,13 +55,13 @@ function App() {
 async function boot() {
   applyTheme();
   if (innerWidth < 900) ui({ showBrowser: false });
-  const old = await restore(), p = old ?? applySpot(newProject({ name: 'Demo-Spot' }), generateSpot({ style: 'house', length: 30, seed: 7, energy: 0.65 }));
+  const old = await restore(), p = old ?? applySpot(newProject({ name: 'Demo-Spot' }), generateSpot({ style: 'signature', length: 30, seed: 3, energy: 0.65 }));
   replaceProject(p);
   createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
   addEventListener('keydown', shortcuts); addEventListener('keyup', (e) => keyOff(e.code)); addEventListener('blur', allOff);
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])]; if (f.length) { e.preventDefault(); void dropFiles(f); } });
-  void refreshStatus();
+  void refreshStatus().then((s) => { if (s) connectRemote(); });
   await loadAll(p); ui({});
   if (project().video) void buildThumbs(project().video!, () => ui({})).catch(() => {});
 }

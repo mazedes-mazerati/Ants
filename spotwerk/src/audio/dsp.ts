@@ -174,3 +174,25 @@ export function activity(ch: Channels, fs: number): [number, number][] {
   for (let i = 0; i < n; i++) if (lv[i] > thr) { const t = (i * w) / fs, e = ((i + 1) * w) / fs, last = out[out.length - 1]; if (last && t - last[1] < 0.6) last[1] = e; else out.push([t, e]); }
   return out.filter(([a, b]) => b - a > 0.08);
 }
+
+/** Bandenergie in Oktaven, in dB relativ zum Gesamtpegel. Zeigt, ob ein Mix dumpf, dünn oder dröhnend ist. */
+export const BANDS: [number, number][] = [[20, 60], [60, 120], [120, 250], [250, 500], [500, 1000], [1000, 2000], [2000, 4000], [4000, 8000], [8000, 16000]];
+export function bands(ch: Channels, fs: number): Record<string, number> {
+  const N = 16384, n = ch[0].length, sum = BANDS.map(() => 0), hop = Math.max(N / 2, Math.ceil(n / 60)), win = Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+  for (let o = 0; o === 0 || o + N <= n; o += hop) {
+    const re = new Float64Array(N), im = new Float64Array(N); // links im Realteil, rechts im Imaginärteil: eine FFT für beide Kanäle
+    for (let i = 0; i < N && o + i < n; i++) { re[i] = ch[0][o + i] * win[i]; im[i] = (ch[1] ?? ch[0])[o + i] * win[i]; }
+    fft(re, im);
+    BANDS.forEach(([a, b], k) => { for (let i = Math.ceil((a * N) / fs); i < (b * N) / fs; i++) sum[k] += re[i] ** 2 + im[i] ** 2 + re[N - i] ** 2 + im[N - i] ** 2; });
+  }
+  const all = sum.reduce((a, b) => a + b, 0) || 1, name = (x: number) => (x >= 1000 ? `${x / 1000}k` : String(x));
+  return Object.fromEntries(BANDS.map(([a, b], k) => [`${name(a)}–${name(b)} Hz`, Math.round(Math.max(-90, 10 * Math.log10(sum[k] / all + 1e-12)) * 10) / 10]));
+}
+function fft(re: Float64Array, im: Float64Array) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const w = (-2 * Math.PI) / len, h = len / 2;
+    for (let k = 0; k < h; k++) { const c = Math.cos(w * k), s = Math.sin(w * k); for (let i = k; i < n; i += len) { const x = re[i + h] * c - im[i + h] * s, y = re[i + h] * s + im[i + h] * c; re[i + h] = re[i] - x; im[i + h] = im[i] - y; re[i] += x; im[i] += y; } }
+  }
+}

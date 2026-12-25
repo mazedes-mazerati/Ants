@@ -1,8 +1,8 @@
 /** Spot-Assistent: baut aus Stil, Länge und Schnitten ein komplett editierbares Arrangement. Läuft lokal, ohne KI. */
-import { type Clip, type Marker, type Note, type Placement, type Project, SCALES, SCENES, type ScaleId, type Track, clamp, newTrack, rng, uid } from './model';
+import { type Clip, type Marker, type Note, type Placement, type Project, SCALES, SCENES, type ScaleId, type SpaceId, type Track, clamp, newTrack, rng, uid } from './model';
+import { type Sec, compose } from './premium';
 import { fitTempo, TOLERANCE } from './tempofit';
 
-type Sec = 'intro' | 'build' | 'peak' | 'break' | 'logo';
 type Role = 'drums' | 'perc' | 'bass' | 'chords' | 'pad' | 'lead' | 'fx';
 const SEC_NAME: Record<Sec, string> = { intro: 'Intro', build: 'Aufbau', peak: 'Höhepunkt', break: 'Atempause', logo: 'Logo' };
 const ROLE_NAME: Record<Role, string> = { drums: 'Drums', perc: 'Percussion', bass: 'Bass', chords: 'Akkorde', pad: 'Fläche', lead: 'Melodie', fx: 'Übergänge' };
@@ -13,10 +13,15 @@ interface Style {
   drums: Record<'intro' | 'build' | 'peak' | 'break', Record<number, string>>;
   perc: Record<number, string>; bassPat: string[]; chordPat: string[]; bassOct?: number;
   mix: Partial<Record<Role, Partial<Track>>>; arp?: boolean; motif?: string[]; roll?: boolean; braam?: boolean;
+  premium?: boolean; space?: SpaceId; tone?: number; // premium: durchkomponiert in premium.ts, mit echten Instrumenten
 }
+const composed = { premium: true, kit: '', bass: '', chords: '', pad: '', lead: '', drums: { intro: {}, build: {}, peak: {}, break: {} }, perc: {}, bassPat: [], chordPat: [], progs: [], ext: 3, mix: {} };
 // Muster: 16 Schritte je Takt. X = betont, x = normal, o = leise, r = Doppelschlag
 const F4 = 'X...X...X...X...', CL = '....X.......X...', OH = '..x...x...x...x.';
 export const STYLES: Style[] = [
+  { ...composed, id: 'signature', name: 'Signature', hint: 'Filz-Klavier, echte Streicher, viel Gefühl', good: 'Markenfilm, Schmuck, Uhren, Immobilien', bpm: [68, 88], swing: 0, scales: ['major', 'major', 'dorian', 'minor'], space: 'saal', tone: 0.6 },
+  { ...composed, id: 'keynote', name: 'Keynote', hint: 'Präzise, hell, modern: Marimba, Pizzicato, tiefe Kick', good: 'Produktfilm, Technik, App, Launch', bpm: [102, 118], swing: 0, scales: ['major', 'mixolydian'], space: 'studio', tone: 0.35 },
+  { ...composed, id: 'couture', name: 'Couture', hint: 'Dunkel und sinnlich: tiefe Streicher, Sub, Uhrwerk', good: 'Parfum, Mode, Luxusauto', bpm: [84, 100], swing: 0.1, scales: ['minor', 'dorian', 'minor'], space: 'saal', tone: 0.35 },
   { id: 'house', name: 'House', hint: 'Warm, tanzbar, stilvoll', good: 'Mode, Lifestyle, Gastronomie', bpm: [118, 126], swing: 0.3, scales: ['minor', 'dorian'], progs: [[0, 5, 2, 6], [0, 3, 5, 4], [0, 2, 3, 6], [5, 6, 0, 0]], ext: 5,
     kit: 'kit-house', bass: 'bass-house', chords: 'keys-piano', pad: 'pad-warm', lead: 'lead-pluck',
     drums: { intro: { 36: F4, 42: '..o...o...o...o.' }, build: { 36: F4, 39: CL, 42: 'o.x.o.x.o.x.o.x.' }, peak: { 36: F4, 39: CL, 46: OH, 42: 'x.ox.xoxx.ox.xox' }, break: { 39: CL, 42: '..o...o...o...o.' } },
@@ -62,7 +67,7 @@ const TRIM: Record<string, Partial<Record<Role, number>>> = {
 };
 
 export interface SpotOptions { style: string; length: number; seed: number; energy: number; cuts?: number[]; logoAt?: number; bpm?: number; root?: number; scale?: ScaleId }
-export interface Spot extends Pick<Project, 'bpm' | 'swing' | 'root' | 'scale' | 'length' | 'tracks' | 'scenes' | 'arr' | 'style' | 'seed'> { sections: { sec: Sec; name: string; start: number; len: number }[]; hits: number; cuts: number }
+export interface Spot extends Pick<Project, 'bpm' | 'swing' | 'root' | 'scale' | 'length' | 'tracks' | 'scenes' | 'arr' | 'style' | 'seed'> { space?: SpaceId; sections: { sec: Sec; name: string; start: number; len: number }[]; hits: number; cuts: number }
 
 /** Tempo, bei dem der Spot auf einem vollen Takt endet; mit Schnitten zusätzlich passend zum Bild. */
 export function chooseTempo(length: number, [lo, hi]: [number, number], energy: number, cuts: number[] = []): number {
@@ -106,6 +111,10 @@ export function generateSpot(o: SpotOptions): Spot {
   const root = o.root ?? pick([9, 0, 2, 4, 5, 7, 11]), scale = o.scale ?? pick(st.scales), steps = SCALES[scale].steps;
   const logoBeat = o.logoAt !== undefined && o.logoAt > 1 && o.logoAt < o.length - 0.4 ? Math.round(o.logoAt / spb) : undefined;
   const secs = layout(T / 4, o.length, spb, o.cuts ?? [], logoBeat);
+
+  const cuts = (o.cuts ?? []).filter((c) => c > 0.2 && c < o.length - 0.05), sceneOf: Sec[] = ['intro', 'build', 'peak', 'break', 'logo'];
+  const done = (tracks: Track[], arr: Placement[]): Spot => ({ bpm, swing: st.swing, root, scale, length: o.length, tracks, scenes: Array.from({ length: SCENES }, (_, i) => (sceneOf[i] ? SEC_NAME[sceneOf[i]] : `Szene ${i + 1}`)), arr, style: st.id, seed: o.seed, space: st.space, sections: secs.map((s) => ({ ...s, name: SEC_NAME[s.sec] })), hits: cuts.filter((c) => Math.abs(c - Math.round(c / spb) * spb) <= TOLERANCE).length, cuts: cuts.length });
+  if (st.premium) { const { tracks, arr } = compose({ id: st.id, secs, root, scale, energy: o.energy, r }); return done(tracks, arr); }
 
   const deg = (d: number, oct: number) => root + steps[((d % 7) + 7) % 7] + 12 * (Math.floor(d / 7) + oct);
   const prog = pick(st.progs);
@@ -181,7 +190,6 @@ export function generateSpot(o: SpotOptions): Spot {
     tracks[k] = newTrack(k === 'drums' || k === 'perc' ? 'drums' : 'synth', { name: ROLE_NAME[k], color: i, preset: presets[k], ...structuredClone(st.mix[k] ?? {}), vol: LEVEL[k] + (TRIM[st.id]?.[k] ?? 0), ...(k === 'fx' ? { rev: 0.4 } : {}) });
   });
   const mkClip = (role: Role, sec: Sec, notes: Note[], len: number, loop = true, name = ''): Clip => ({ id: uid(), name: name || `${ROLE_NAME[role]} ${SEC_NAME[sec]}`, color: tracks[role].color, len, loop, notes });
-  const sceneOf: Sec[] = ['intro', 'build', 'peak', 'break', 'logo'];
   const memo = new Map<string, Clip>();
   const put = (role: Role, sec: Sec, start: number, len: number, clip: Clip, extra: Partial<Placement> = {}, slot = true) => {
     if (len <= 0.01) return;
@@ -238,9 +246,7 @@ export function generateSpot(o: SpotOptions): Spot {
     secs.forEach(({ sec, start, len }) => { if (sec === 'build' || sec === 'peak' || sec === 'logo') { const c: Clip = { id: uid(), name: 'Braam', color: 7, len: Math.min(8, Math.ceil(len)), loop: false, notes: [{ p: bassNote(0), s: 0, l: Math.min(3.5, len), v: sec === 'build' ? 0.6 : 0.95 }, { p: bassNote(0) + 12, s: 0, l: Math.min(3.5, len), v: 0.6 }] }; arr.push({ id: uid(), track: b.id, start, len: Math.min(8, len), clip: c }); b.slots[sceneOf.indexOf(sec)] ??= structuredClone(c); } });
     (tracks as Record<string, Track>).braam = b;
   }
-  const list = Object.values(tracks).filter((t) => arr.some((a) => a.track === t.id)), cuts = (o.cuts ?? []).filter((c) => c > 0.2 && c < o.length - 0.05);
-  const scenes = Array.from({ length: SCENES }, (_, i) => (sceneOf[i] ? SEC_NAME[sceneOf[i]] : `Szene ${i + 1}`));
-  return { bpm, swing: st.swing, root, scale, length: o.length, tracks: list, scenes, arr, style: st.id, seed: o.seed, sections: secs.map((s) => ({ ...s, name: SEC_NAME[s.sec] })), hits: cuts.filter((c) => Math.abs(c - Math.round(c / spb) * spb) <= TOLERANCE).length, cuts: cuts.length };
+  return done(Object.values(tracks).filter((t) => arr.some((a) => a.track === t.id)), arr);
 }
 
 /** Übernimmt den Spot ins Projekt. Sprache, Effekte und Video bleiben erhalten. */
@@ -249,7 +255,7 @@ export function applySpot(p: Project, s: Spot): Project {
   const ratio = s.bpm / p.bpm; // Audio-Clips bleiben an derselben Bildstelle
   const kept = p.arr.filter((a) => keep.some((t) => t.id === a.track)).map((a) => (a.clip.audio?.mode === 'off' ? { ...a, start: a.start * ratio, len: a.len * ratio, ...(a.shift ? { shift: a.shift * ratio } : {}), clip: { ...a.clip, len: a.clip.len * ratio } } : { ...a, start: Math.round(a.start * ratio) }));
   const marks: Marker[] = p.markers.filter((m) => m.kind !== 'cue');
-  const { sections, hits: _h, cuts: _c, ...rest } = s;
+  const { sections, hits: _h, cuts: _c, space, ...rest } = s;
   marks.push(...sections.map((x): Marker => ({ id: uid(), time: (x.start * 60) / s.bpm, label: x.name, kind: 'cue' })));
-  return { ...p, ...rest, tracks: [...s.tracks, ...keep], arr: [...s.arr, ...kept], markers: marks.sort((a, b) => a.time - b.time), loop: { on: false, start: 0, end: 16 } };
+  return { ...p, ...rest, master: { ...p.master, space: space ?? 'saal', tone: STYLES.find((x) => x.id === s.style)?.tone ?? 0 }, tracks: [...s.tracks, ...keep], arr: [...s.arr, ...kept], markers: marks.sort((a, b) => a.time - b.time), loop: { on: false, start: 0, end: 16 } };
 }

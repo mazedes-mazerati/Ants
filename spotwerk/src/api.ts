@@ -1,5 +1,5 @@
 /** Verbindung zum lokalen Dienst. Ohne ihn (z. B. in der Online-Vorschau) sind KI und Artlist ausgeblendet. */
-export interface Status { elevenlabs: boolean; artlistApi: boolean; artlistMcp: boolean; libraryPath: string }
+export interface Status { elevenlabs: boolean; artlistApi: boolean; artlistMcp: boolean; libraryPath: string; windows: number }
 export interface Hit { id?: string; title: string; artist?: string; bpm?: number | string; dur?: number | string; preview?: string; link?: string }
 export interface Voice { id: string; name: string; labels: Record<string, string>; preview?: string }
 

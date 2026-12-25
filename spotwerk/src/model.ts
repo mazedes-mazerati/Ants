@@ -49,7 +49,7 @@ export interface Project {
   version: 1; name: string; bpm: number; swing: number; root: number; scale: ScaleId; length: number;
   tracks: Track[]; scenes: string[]; arr: Placement[]; markers: Marker[]; video: VideoRef | null;
   assets: Record<Id, AssetMeta>;
-  master: { vol: number; glue: number; tone: number; target: TargetId; duck: number };
+  master: { vol: number; glue: number; tone: number; target: TargetId; duck: number; space?: SpaceId };
   loop: { on: boolean; start: number; end: number };
   style: string; seed: number;
 }
@@ -73,6 +73,14 @@ export const TARGETS = {
   podcast: { name: 'Web-Player & Podcast', lufs: -16, peak: -1, broadcast: false },
 } as const;
 export type TargetId = keyof typeof TARGETS;
+
+/** Der gemeinsame Raum für alle Hall-Anteile. */
+export const SPACES = {
+  studio: { name: 'Studio', hint: 'Kurz und nah, gut unter Sprache' },
+  saal: { name: 'Konzertsaal', hint: 'Warm und groß, für echte Instrumente' },
+  weite: { name: 'Weite', hint: 'Sehr lang, schwebend, für ruhige Bilder' },
+} as const;
+export type SpaceId = keyof typeof SPACES;
 
 export const COLORS = ['#ff7a5c', '#ffb14a', '#f2d64b', '#a9d65c', '#5fcf9a', '#55c6d9', '#6fa8ff', '#a48bff', '#e58bdc', '#c9b79c'];
 export const LENGTHS = [6, 10, 15, 20, 30, 45, 60, 90];

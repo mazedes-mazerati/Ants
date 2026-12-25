@@ -4,6 +4,7 @@ import { edit, project, subscribe, toast } from '../store';
 import { getBuffer, loadAll, warped } from './assets';
 import { kWeighting } from './dsp';
 import { COMP_LATENCY, Rig } from './rig';
+import { SAMPLED, SAMPLED_KITS, loadInstruments, warmUp } from './sampler';
 import type { VoiceHandle } from './synth';
 
 const LOOK = 0.14;
@@ -16,7 +17,7 @@ class Engine {
   /** Session: welcher Clip läuft je Spur. `null` heißt gestoppt, fehlt der Eintrag, spielt das Arrangement. */
   live = new Map<string, Live | null>(); queued = new Map<string, Queued>();
   private next = 0; private seg: { abs: number; song: number }[] = []; private fresh = true; private timer = 0;
-  private listeners = new Set<() => void>(); private kL!: AnalyserNode; private kR!: AnalyserNode; private last: Project | null = null; private restartTimer = 0;
+  private listeners = new Set<() => void>(); private kL!: AnalyserNode; private kR!: AnalyserNode; private last: Project | null = null; private restartTimer = 0; private loadTimer = 0;
   private rec = new Map<string, { clip: Clip; start: number }>(); private held = new Map<number, { v: VoiceHandle | null; beat: number; track: string }>(); private armed: { clip: string } | null = null;
   private preview: AudioBufferSourceNode | null = null; private metro = false;
 
@@ -45,6 +46,7 @@ class Engine {
     if (p === o || !this.rig) return;
     this.last = p;
     this.rig.sync(o && this.playing && o.bpm !== p.bpm ? { ...p, bpm: o.bpm } : p);
+    if (o && (o.arr !== p.arr || o.tracks !== p.tracks)) { clearTimeout(this.loadTimer); this.loadTimer = window.setTimeout(() => { void loadInstruments(project()); for (const t of project().tracks) if (o.tracks.find((x) => x.id === t.id)?.preset !== t.preset && (SAMPLED[t.preset] || SAMPLED_KITS[t.preset])) void warmUp(t.preset); }, 60); }
     if (o && this.playing && o.bpm !== p.bpm) { clearTimeout(this.restartTimer); this.restartTimer = window.setTimeout(() => { if (this.playing) { const s = this.songBeat(); this.stopSound(); this.rig.sync(project()); this.start(s); } }, 120); }
     for (const [id, l] of this.live) { const t = p.tracks.find((x) => x.id === id); if (!t || (l && !t.slots[l.scene])) this.live.delete(id); }
   }
@@ -65,6 +67,8 @@ class Engine {
     if (this.playing) return;
     const p = project();
     if (Object.keys(p.assets).some((id) => p.assets[id].source !== 'video' && !getBuffer(id))) { const miss = await loadAll(p); if (miss.length) toast(`Datei fehlt: ${miss.join(', ')}`, 'error'); }
+    await loadInstruments(p);
+    if (this.playing) return;
     this.prepare(p);
     const end = Math.max(endBeat(p), contentEnd(p));
     if (!this.live.size && this.position >= end - 0.05) this.position = 0;

@@ -1,13 +1,15 @@
 /** Linke Leiste: Sounds, KI, Artlist, Video. */
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { type AssetMeta, NOTES, SCALES } from '../model';
-import { type LibItem, addAsset, blobs, bpmFromName, builtinAsset, decode, library, loadAsset } from '../audio/assets';
-import { KITS, drumBuffer } from '../audio/drums';
+import type { AssetMeta } from '../model';
+import { type LibItem, addAsset, bpmFromName, builtinAsset, decode, library, loadAsset } from '../audio/assets';
+import { DRUMKITS, SOUNDS } from '../audio/catalog';
+import { drumBuffer } from '../audio/drums';
 import { engine } from '../audio/engine';
+import { SAMPLED_KITS, kitHit, playSampled, warmNotes } from '../audio/sampler';
 import { PATCHES, noiseBuffer, playVoice } from '../audio/synth';
 import { type Hit, type Voice, api } from '../api';
 import { addTrack, dropFiles, placeAudio } from '../actions';
-import { STYLES } from '../generator';
+import { type AIKind, LAYERS, createAI, musicIdea } from '../ai';
 import { type UI, busy, edit, project, toast, trackById, get, ui, useStore } from '../store';
 import { Btn, Icon, Seg, files, setPayload, type Payload } from './kit';
 import { refreshStatus, useStatus } from './status';
@@ -17,16 +19,18 @@ import { Monitor, VideoTab } from './VideoPane';
 let playingId = '', setPlaying: (id: string) => void = () => {};
 const mark = (id: string) => { playingId = id; setPlaying(id); };
 function out() { engine.init(); engine.stopPreview(); const g = engine.ctx.createGain(); g.gain.value = 0.7; g.connect(engine.ctx.destination); return g; }
-function hearPatch(id: string) {
-  const x = PATCHES[id], g = out(), t = engine.ctx.currentTime + 0.02, [lo, hi] = x.range ?? [55, 72], mid = Math.round((lo + hi) / 2);
-  noiseBuffer(engine.ctx);
-  if (x.rise) { playVoice(engine.ctx, g, x, {}, mid, 0.8, t, 1.6); return; }
-  if (x.cat === 'Fläche') { for (const d of [0, 3, 7]) playVoice(engine.ctx, g, x, {}, mid - 5 + d, 0.6, t, 1.6); return; }
-  [0, 3, 7, 12].forEach((d, i) => playVoice(engine.ctx, g, x, {}, (x.cat === 'Bass' ? lo + 5 : mid - 5) + d, 0.8, t + i * 0.2, 0.18));
+async function hearPatch(id: string) {
+  const s = SOUNDS[id], g = out(), [lo, hi] = s.range ?? [55, 72], mid = Math.round((lo + hi) / 2), wide = s.cat === 'Fläche' || s.cat === 'Streicher' && !/spic|pizz/.test(id);
+  const notes = s.once ? [[mid, 0, 1.6]] : wide ? [0, 7, 16].map((d) => [mid - 9 + d, 0, 2]) : [0, 7, 12, 16].map((d, i) => [(s.cat === 'Bass' ? lo + 5 : mid - 6) + d, i * 0.22, s.real ? 1.4 : 0.2]);
+  if (s.real) await warmNotes(id, notes.map((n) => n[0]), 0.7); else noiseBuffer(engine.ctx);
+  const t = engine.ctx.currentTime + 0.03;
+  notes.forEach(([p, at, d], i) => { if (s.real) playSampled(engine.ctx, g, id, {}, p, wide ? 0.6 : 0.6 + i * 0.06, t + at, d, i); else playVoice(engine.ctx, g, PATCHES[id], {}, p, wide ? 0.6 : 0.8, t + at, d); });
 }
-function hearKit(id: string) {
-  const g = out(), t = engine.ctx.currentTime + 0.02;
-  for (const [pad, at] of [[36, 0], [42, 0.25], [39, 0.5], [46, 0.75], [36, 1], [42, 1.25], [38, 1.5], [70, 1.75]]) { const b = drumBuffer(engine.ctx, id, pad); if (!b) continue; const s = engine.ctx.createBufferSource(); s.buffer = b; s.connect(g); s.start(t + at * 0.48); }
+async function hearKit(id: string) {
+  const g = out(), real = SAMPLED_KITS[id], beat = [[36, 0], [42, 0.25], [39, 0.5], [46, 0.75], [36, 1], [42, 1.25], [38, 1.5], [70, 1.75]];
+  if (real) await warmNotes(id, beat.map((b) => b[0]));
+  const t = engine.ctx.currentTime + 0.03;
+  beat.forEach(([pad, at], i) => { const b = kitHit(id, pad, 0.8, i)?.buf ?? drumBuffer(engine.ctx, real?.base ?? id, pad); if (!b) return; const s = engine.ctx.createBufferSource(); s.buffer = b; s.connect(g); s.start(t + at * 0.48); });
 }
 async function hearAsset(id: string, get: () => Promise<AudioBuffer | null>) {
   if (playingId === id) { engine.stopPreview(); mark(''); return; }
@@ -63,14 +67,14 @@ function Sounds() {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), ok = (...x: string[]) => { const h = x.join(' ').toLowerCase(); return words.every((w) => h.includes(w)); }, show = (c: string) => cat === c || cat === 'Alle';
   const usePatch = (id: string) => { const t = trackById(project(), get().ui.sel.track); if (t?.kind === 'synth') edit((p) => { const x = trackById(p, t.id)!; x.preset = id; delete x.sample; }); else addTrack('synth', { preset: id }); };
   const useKit = (id: string) => { const t = trackById(project(), get().ui.sel.track); if (t?.kind === 'drums') edit((p) => { trackById(p, t.id)!.preset = id; }); else addTrack('drums', { preset: id }); };
-  const patches = Object.entries(PATCHES).filter(([, p]) => ok(p.name, p.cat, p.hint)), kits = Object.entries(KITS).filter(([, k]) => ok(k.name, k.hint, 'drumkit')), items = lib.filter((i) => ok(i.name, i.cat, ...i.tags)), own = (mine?.files ?? []).filter((f) => ok(f)).slice(0, 400);
+  const patches = Object.entries(SOUNDS).filter(([, p]) => ok(p.name, p.cat, p.hint, p.real ? 'echt aufnahme' : 'synthesizer')), kits = Object.entries(DRUMKITS).filter(([, k]) => ok(k.name, k.hint, 'drumkit', k.real ? 'echt aufnahme' : 'elektronisch')), items = lib.filter((i) => ok(i.name, i.cat, ...i.tags)), own = (mine?.files ?? []).filter((f) => ok(f)).slice(0, 400);
   const cats = [...new Set(lib.map((i) => i.cat))];
   return (
     <>
       <div className="find"><input type="search" placeholder="Klang suchen, z. B. Kick" aria-label="Klang suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /><select aria-label="Kategorie" value={cat} onChange={(e) => setCat(e.target.value)}>{CATS.filter((c) => c !== 'Mein Ordner' || s).map((c) => <option key={c}>{c}</option>)}</select></div>
       <div className="list">
-        {show('Instrumente') && patches.length > 0 && <><h3>Instrumente</h3><ul>{patches.map(([id, x]) => <Row key={id} id={id} name={x.name} sub={x.cat} hint={`${x.hint}. Auf eine Spur ziehen oder + klicken`} onPlay={() => hearPatch(id)} onAdd={() => usePatch(id)} drag={() => ({ type: 'patch', id })} />)}</ul></>}
-        {show('Drumkits') && kits.length > 0 && <><h3>Drumkits</h3><ul>{kits.map(([id, x]) => <Row key={id} id={id} name={x.name} hint={`${x.hint}. Auf eine Drum-Spur ziehen oder + klicken`} onPlay={() => hearKit(id)} onAdd={() => useKit(id)} drag={() => ({ type: 'kit', id })} />)}</ul></>}
+        {show('Instrumente') && [true, false].map((real) => { const l = patches.filter(([, x]) => x.real === real); return l.length > 0 && <div key={String(real)}><h3>{real ? 'Echte Instrumente' : 'Synthesizer'}</h3><ul>{l.map(([id, x]) => <Row key={id} id={id} name={x.name} sub={x.cat} hint={`${x.hint}. Auf eine Spur ziehen oder + klicken`} onPlay={() => void hearPatch(id)} onAdd={() => usePatch(id)} drag={() => ({ type: 'patch', id })} />)}</ul></div>; })}
+        {show('Drumkits') && kits.length > 0 && <><h3>Drumkits</h3><ul>{kits.map(([id, x]) => <Row key={id} id={id} name={x.name} sub={x.real ? 'Aufnahme' : ''} hint={`${x.hint}. Auf eine Drum-Spur ziehen oder + klicken`} onPlay={() => void hearKit(id)} onAdd={() => useKit(id)} drag={() => ({ type: 'kit', id })} />)}</ul></>}
         {cats.filter((c) => (cat === 'Instrumente' ? c === 'Instrumente' : show(c))).map((c) => { const l = items.filter((i) => i.cat === c); return l.length ? <div key={c}><h3>{c === 'Instrumente' ? 'Instrument-Samples' : c}</h3><ul>{l.map((i) => <Row key={i.id} id={i.id} name={i.name} sub={i.bpm ? `${Math.round(i.bpm)} BPM` : secs(i.dur)} hint="Gemeinfrei (CC0), auch für Werbung. Ins Arrangement, auf ein Drum-Pad oder ein Instrument ziehen" onPlay={() => void hearAsset(i.id, async () => { const a = await builtinAsset(i); return a && loadAsset(a); })} onAdd={async () => { const a = await busy('Sound wird geladen …', () => builtinAsset(i)); if (a) placeAudio(a, where()); }} drag={() => ({ type: 'asset', get: () => builtinAsset(i) })} />)}</ul></div> : null; })}
         {s && show('Mein Ordner') && <><h3>Mein Ordner <Btn className="xs" tip="Ordner neu einlesen" onClick={() => void scan()}>Neu einlesen</Btn></h3>{own.length ? <ul>{own.map((f) => { const n = f.replace(/^.*\//, ''); return <Row key={f} id={f} name={n.replace(/\.\w+$/, '')} sub={f.includes('/') ? f.split('/').slice(-2)[0].slice(0, 16) : ''} hint={f} onPlay={() => void hearAsset(f, async () => decode(await api.libraryFile(f)))} onAdd={async () => { const a = await busy('Sound wird geladen …', () => localAsset(f)); if (a) placeAudio(a, where()); }} drag={() => ({ type: 'asset', get: () => localAsset(f) })} />; })}</ul> : <p className="note">Lege heruntergeladene Sample-Packs in diesen Ordner, dann erscheinen sie hier: <code>{mine?.path ?? s.libraryPath}</code></p>}</>}
         <p className="note"><button type="button" className="link" onClick={() => ui({ dialog: 'help' })}>Wo gibt es gute Gratis-Sounds?</button></p>
@@ -81,31 +85,27 @@ function Sounds() {
 
 /* ---------- KI ---------- */
 const Offline = ({ what }: { what: string }) => <div className="pad"><p className="empty">{what} braucht den lokalen Dienst. Starte Spotwerk auf deinem Rechner mit <code>npm start</code>, dann ist dieser Bereich aktiv.</p></div>;
-type Kind = 'music' | 'sfx' | 'voice' | 'video';
-const LIC = { music: 'Eleven Music, Tarif deines ElevenLabs-Kontos', video: 'Eleven Music, Tarif deines ElevenLabs-Kontos', sfx: 'ElevenLabs Sound Effects, Tarif deines Kontos', voice: 'ElevenLabs Sprachausgabe, Tarif deines Kontos' };
+type Kind = AIKind;
 function AI() {
-  const { ready, s } = useStatus(), p = useStore((x) => x.project), [kind, setKind] = useState<Kind>('music'), [text, setText] = useState<Record<Kind, string>>({ music: '', sfx: '', voice: '', video: '' }), [sec, setSec] = useState(0), [loop, setLoop] = useState(false), [vocals, setVocals] = useState(false), [voices, setVoices] = useState<Voice[] | null>(null), [voice, setVoice] = useState(''), [lively, setLively] = useState(false);
+  const { ready, s } = useStatus(), p = useStore((x) => x.project), [kind, setKind] = useState<Kind>('music'), [text, setText] = useState<Record<Kind, string>>({ music: '', layer: '', sfx: '', voice: '', video: '' }), [sec, setSec] = useState(0), [loop, setLoop] = useState(false), [vocals, setVocals] = useState(false), [voices, setVoices] = useState<Voice[] | null>(null), [voice, setVoice] = useState(''), [lively, setLively] = useState(false);
   useEffect(() => { if (kind === 'voice' && s?.elevenlabs && !voices) api.voices().then((v) => { setVoices(v); setVoice((o) => o || v[0]?.id || ''); }).catch((e) => toast(e.message, 'error')); }, [kind, s?.elevenlabs]);
   if (ready && !s) return <Offline what="ElevenLabs" />;
   if (s && !s.elevenlabs) return <div className="pad"><h3>Musik, Effekte und Sprecher von ElevenLabs</h3><p className="note">Hinterlege einmal deinen API-Schlüssel. Er bleibt auf diesem Rechner.</p><Btn className="cta" onClick={() => ui({ dialog: 'settings' })}>Schlüssel eintragen</Btn></div>;
-  const style = STYLES.find((x) => x.id === p.style), idea = `${style?.name ?? 'House'}-Track für einen Werbespot, ${Math.round(p.bpm)} BPM, ${NOTES[p.root].replace('♯', '#')} ${SCALES[p.scale].name}, ${(style?.hint ?? 'warm, tanzbar').toLowerCase()}, klarer Schlussakzent, ohne Gesang`;
+  const idea = musicIdea(p);
   const t = text[kind], len = sec || p.length, set = (v: string) => setText({ ...text, [kind]: v }), v = voices?.find((x) => x.id === voice);
   const go = () => busy(kind === 'voice' ? 'Sprecher wird aufgenommen …' : kind === 'sfx' ? 'Effekt wird erzeugt …' : 'Musik wird komponiert, das dauert etwa eine Minute …', async () => {
-    let blob: Blob;
-    if (kind === 'video') { const vid = p.video && blobs.get(p.video.asset); if (!vid) throw new Error('Lade zuerst ein Video.'); blob = await api.videoMusic(vid, t); }
-    else blob = await api.generate(kind, kind === 'music' ? { prompt: t, seconds: len, instrumental: !vocals } : kind === 'sfx' ? { prompt: t, seconds: sec || undefined, loop } : { prompt: t, voice, expressive: lively });
-    const name = kind === 'voice' ? `${v?.name ?? 'Sprecher'}: ${t.slice(0, 24)}` : kind === 'video' ? 'KI-Musik zum Video' : t.slice(0, 32), a = await addAsset(blob, { name, source: 'elevenlabs', license: LIC[kind], prompt: t || undefined });
-    placeAudio(a, kind === 'music' || kind === 'video' ? { beat: 0, role: 'music', name: 'KI-Musik', loop: false } : { role: kind === 'voice' ? 'voice' : 'sfx', name: kind === 'voice' ? 'Sprecher' : 'KI-Effekt', loop: false });
+    await createAI({ kind, text: t, seconds: kind === 'music' || kind === 'layer' ? len : sec, vocals, loop, voice, voiceName: v?.name, lively, name: LAYERS.find((l) => l.prompt === t)?.name });
     toast(kind === 'voice' ? 'Der Sprecher liegt an der Abspielposition. Die Musik senkt sich automatisch ab.' : 'Fertig, liegt auf einer neuen Spur.');
   });
-  const PH: Record<Kind, string> = { music: idea, sfx: 'z. B. Metallischer Whoosh mit tiefem Einschlag', voice: 'Sprechertext eingeben …', video: 'Optional: gewünschte Stimmung, z. B. modern, zuversichtlich, elektronisch' };
+  const PH: Record<Kind, string> = { music: idea, layer: 'Oben eine Zutat wählen oder selbst beschreiben, z. B. Solo cello, intimate, close-miked', sfx: 'z. B. Metallischer Whoosh mit tiefem Einschlag', voice: 'Sprechertext eingeben …', video: 'Optional: gewünschte Stimmung, z. B. modern, zuversichtlich, elektronisch' };
   return (
     <div className="pad">
-      <Seg<Kind> label="Was soll entstehen?" value={kind} onChange={setKind} options={[['music', 'Musik'], ['sfx', 'Effekt'], ['voice', 'Sprecher'], ['video', 'Zum Video']]} />
+      <Seg<Kind> label="Was soll entstehen?" value={kind} onChange={setKind} options={[['music', 'Musik', 'Ein fertiger Track'], ['layer', 'Baustein', 'Eine einzelne Zutat, passend zu Tonart und Tempo deines Spots'], ['sfx', 'Effekt'], ['voice', 'Sprecher'], ['video', 'Zum Video']]} />
+      {kind === 'layer' && <><p className="note">Eine Zutat als echte Tonspur neben deinen Instrumenten. Tonart und Tempo gibt Spotwerk mit.</p><div className="row wrap">{LAYERS.map((l) => <Btn key={l.id} on={t === l.prompt} onClick={() => { set(l.prompt); setVocals(!!l.vocal); }}>{l.name}</Btn>)}</div></>}
       <label className="fld">{kind === 'voice' ? 'Text' : 'Beschreibung'}<textarea rows={6} value={t} placeholder={PH[kind]} onChange={(e) => set(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
       {kind === 'music' && !t && <Btn onClick={() => set(idea)}>Vorschlag passend zum Projekt</Btn>}
-      {kind === 'music' && <label className="lab">Länge<input type="number" min={3} max={600} value={len} onChange={(e) => setSec(+e.target.value)} onKeyDown={(e) => e.stopPropagation()} />s</label>}
-      {kind === 'music' && <label className="chk"><input type="checkbox" checked={vocals} onChange={(e) => setVocals(e.target.checked)} />Gesang erlauben</label>}
+      {(kind === 'music' || kind === 'layer') && <label className="lab">Länge<input type="number" min={3} max={600} value={len} onChange={(e) => setSec(+e.target.value)} onKeyDown={(e) => e.stopPropagation()} />s</label>}
+      {(kind === 'music' || kind === 'layer') && <label className="chk"><input type="checkbox" checked={vocals} onChange={(e) => setVocals(e.target.checked)} />Gesang erlauben</label>}
       {kind === 'sfx' && <><label className="lab">Länge<select value={sec} onChange={(e) => setSec(+e.target.value)}><option value={0}>automatisch</option>{[1, 2, 3, 5, 10, 20, 30].map((x) => <option key={x} value={x}>{x} s</option>)}</select></label><label className="chk"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} />Nahtlos wiederholbar</label></>}
       {kind === 'voice' && <><label className="fld">Stimme<div className="row"><select value={voice} onChange={(e) => setVoice(e.target.value)}>{!voices && <option>wird geladen …</option>}{voices?.map((x) => <option key={x.id} value={x.id}>{x.name}{x.labels.accent || x.labels.gender ? ` (${[x.labels.gender, x.labels.accent].filter(Boolean).join(', ')})` : ''}</option>)}</select>{v?.preview && <Btn icon="play" label="Stimme anhören" onClick={() => void new globalThis.Audio(v.preview).play().catch(() => toast('Die Hörprobe lässt sich nicht laden.', 'error'))} />}</div></label><label className="chk"><input type="checkbox" checked={lively} onChange={(e) => setLively(e.target.checked)} />Ausdrucksstark, mit Regie in [Klammern]</label></>}
       {kind === 'video' && <p className="note">{p.video ? 'Das Video wird zu ElevenLabs hochgeladen, dort entsteht Musik passend zum Bild.' : 'Lade zuerst im Tab „Video“ einen Clip.'}</p>}

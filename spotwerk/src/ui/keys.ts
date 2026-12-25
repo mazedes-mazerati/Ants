@@ -1,7 +1,7 @@
 /** Computertastatur und MIDI-Keyboard als Instrument. */
 import { PADS, type Track, clamp } from '../model';
 import { engine } from '../audio/engine';
-import { PATCHES } from '../audio/synth';
+import { SOUNDS } from '../audio/catalog';
 import { get, project, toast, trackById } from '../store';
 
 const KEYS = ['KeyA', 'KeyW', 'KeyS', 'KeyE', 'KeyD', 'KeyF', 'KeyT', 'KeyG', 'KeyY', 'KeyH', 'KeyU', 'KeyJ', 'KeyK'];
@@ -16,7 +16,7 @@ export function keyNote(code: string): boolean {
   if (code === 'KeyZ' || code === 'KeyX') { octave = clamp(octave + (code === 'KeyX' ? 1 : -1), -3, 3); toast(`Oktave ${octave > 0 ? '+' : ''}${octave}`); return true; }
   const t = target(), i = (t?.kind === 'drums' ? DRUM : KEYS).indexOf(code);
   if (!t || i < 0) return false;
-  const r = PATCHES[t.preset]?.range, base = r ? Math.ceil((r[0] + (r[1] - r[0]) * 0.25) / 12) * 12 : 60, p = t.kind === 'drums' ? PADS[i].p : clamp(base + octave * 12 + i, 0, 127);
+  const r = SOUNDS[t.preset]?.range, base = r ? Math.ceil((r[0] + (r[1] - r[0]) * 0.25) / 12) * 12 : 60, p = t.kind === 'drums' ? PADS[i].p : clamp(base + octave * 12 + i, 0, 127);
   down.set(code, p); engine.noteOn(t, p);
   return true;
 }

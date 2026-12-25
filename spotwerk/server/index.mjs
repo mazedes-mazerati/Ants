@@ -1,19 +1,8 @@
 /** Startet Spotwerk als lokale App: `npm start` */
-import { createReadStream, existsSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { dirname, extname, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { handleApi } from './api.mjs';
+import { connected } from './fernsteuerung.mjs';
+import { PORT, built, serve } from './web.mjs';
 
-const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist'), PORT = Number(process.env.PORT ?? 4400);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.flac': 'audio/flac', '.svg': 'image/svg+xml', '.md': 'text/plain; charset=utf-8' };
-if (!existsSync(join(DIST, 'index.html'))) { console.error('Bitte zuerst bauen: npm run build'); process.exit(1); }
-
-createServer(async (req, res) => {
-  if (await handleApi(req, res)) return;
-  const f = resolve(DIST, `.${decodeURIComponent(new URL(req.url, 'http://x').pathname)}`), file = f === DIST ? join(DIST, 'index.html') : f;
-  const s = file.startsWith(DIST + sep) ? await stat(file).catch(() => null) : null;
-  if (!s?.isFile()) { res.writeHead(404); res.end('Nicht gefunden'); return; }
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': s.size }); createReadStream(file).pipe(res);
-}).listen(PORT, '127.0.0.1', () => console.log(`\n  Spotwerk läuft: http://localhost:${PORT}\n`));
+if (!built()) { console.error('Bitte zuerst bauen: npm run build'); process.exit(1); }
+serve().then(() => console.log(`\n  Spotwerk läuft: http://localhost:${PORT}\n`), (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} ist schon belegt. Vermutlich läuft Spotwerk bereits: http://localhost:${PORT}` : e.message); process.exit(1); });
+// Von der MCP-Steuerung gestartet: ohne offenes Fenster nach zehn Minuten von selbst beenden
+if (process.env.SPOTWERK_SELBSTENDE) { let idle = 0; setInterval(() => { idle = connected() ? 0 : idle + 1; if (idle >= 10) process.exit(0); }, 60000); }

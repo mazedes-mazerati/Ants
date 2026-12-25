@@ -11,7 +11,7 @@ import { refreshStatus, useStatus } from './status';
 
 /* ---------- Spot-Assistent ---------- */
 export function Wizard() {
-  const p = useStore((s) => s.project), cuts = cutTimes(p).length, [style, setStyle] = useState(p.style || 'house'), [len, setLen] = useState(p.length), [energy, setEnergy] = useState<'calm' | 'mid' | 'high'>('mid'), [use, setUse] = useState(cuts > 0);
+  const p = useStore((s) => s.project), cuts = cutTimes(p).length, [style, setStyle] = useState(p.style || 'signature'), [len, setLen] = useState(p.length), [energy, setEnergy] = useState<'calm' | 'mid' | 'high'>('mid'), [use, setUse] = useState(cuts > 0);
   const s = STYLES.find((x) => x.id === style);
   return (
     <Dialog title="Welchen Spot brauchst du?" wide>
@@ -71,6 +71,7 @@ export function Settings() {
         {(s.artlistMcp || s.artlistApi) && <Btn onClick={() => void put({ artlistMcp: null, artlistId: '', artlistSecret: '' }, 'Artlist ist getrennt.')}>Artlist trennen</Btn>}
         <h3>Eigener Sound-Ordner</h3><p className="note">Alles in <code>{s.libraryPath}</code> erscheint in der Bibliothek unter „Mein Ordner“. Einen anderen Ordner legst du mit <code>SPOTWERK_LIBRARY</code> in der Datei <code>.env</code> fest.</p>
       </> : <p className="note">KI, Artlist und der eigene Sound-Ordner brauchen den lokalen Dienst. Starte Spotwerk auf deinem Rechner mit <code>npm start</code>.</p>}
+      <h3>Claude steuert mit {s && s.windows > 0 && <span className="ok">bereit</span>}</h3><p className="note">Claude kann dieses Fenster über MCP bedienen: Spots bauen, Noten schreiben, mischen, messen, exportieren. Starte dafür Claude Code im Projektordner. Jede Änderung siehst du sofort, Strg+Z nimmt sie zurück. Deine Schlüssel bekommt Claude nicht zu sehen.</p>
       <h3>MIDI-Keyboard</h3><div className="row"><Btn icon="keys" onClick={async () => setMidi(await connectMidi())}>{midi ? 'Neu verbinden' : 'Verbinden'}</Btn><span className="note">{midi || 'Ohne Keyboard spielst du mit den Buchstabentasten.'}</span></div>
       <h3>Darstellung</h3><Seg label="Darstellung" value={theme} onChange={(v) => { setTheme(v); applyTheme(v, true); }} options={[['system', 'Wie System'], ['dark', 'Dunkel'], ['light', 'Hell']]} />
     </Dialog>
@@ -82,7 +83,7 @@ const KEYS: [string, string][] = [['Leertaste', 'Abspielen und anhalten'], ['Pos
 const FREE: [string, string, string, string][] = [
   ['MusicRadar SampleRadar', 'https://www.musicradar.com/news/tech/free-music-samples-royalty-free-loops-hits-and-multis-to-download-sampleradar', 'Zehntausende Samples, darunter 808, 909 und House-Packs', 'Lizenzfrei nutzbar, Weitergabe der Dateien nicht erlaubt'],
   ['Samples From Mars', 'https://samplesfrommars.com/collections/free', 'Echte Drumcomputer, über analoges Studio-Equipment aufgenommen', 'Kostenlose Auswahl, Lizenz je Paket prüfen'],
-  ['VCSL', 'https://github.com/sgossner/VCSL', 'Orchester-Instrumente und Percussion', 'CC0, gemeinfrei'],
+  ['VCSL und VSCO 2 CE', 'https://github.com/sgossner/VCSL', 'Echte Orchester-Instrumente. Daraus stammen die eingebauten Flügel, Streicher und Schlagwerke', 'CC0, gemeinfrei'],
   ['Sonic Pi Samples', 'https://github.com/sonic-pi-net/sonic-pi/blob/dev/etc/samples/README.md', '74 davon sind in Spotwerk schon eingebaut', 'CC0, gemeinfrei'],
 ];
 export function Help() {
