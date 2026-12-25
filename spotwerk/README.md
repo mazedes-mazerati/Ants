@@ -39,6 +39,10 @@ Zum Weiterentwickeln: `npm run dev`.
 
 Projekte werden im Browser automatisch gesichert und lassen sich als `.spotwerk`-Datei speichern. Das Video ist in der Datei nicht enthalten.
 
+## Fertige Stücke öffnen
+
+Liegt neben der Seite ein Ordner `stuecke/`, erscheinen die Stücke darin im Projektmenü, und ein Link wie `…#kellerstrom` öffnet eins davon direkt. `index.json` listet sie auf (`id`, `name` und `asset`, die Kennung eines Samples, das nur in diesem Stück steckt), dazu kommt je Stück eine Projektdatei `<id>.json`. Im Repo ist die Liste leer, weil die Dateien groß sind. Die Stücke selbst liegen nur in der Web-Version: Beim nächsten Hochladen `stuecke/index.json` dort nicht überschreiben.
+
 ## Die beiden Pulte
 
 Zwei Synthesizer, deren Schaltung Spotwerk in Echtzeit nachrechnet, ohne Samples:

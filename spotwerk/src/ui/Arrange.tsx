@@ -116,7 +116,7 @@ export async function dropPayload(track: string | null, at: { beat: number } | {
 }
 
 export function Arrange() {
-  const p = useStore((s) => s.project), zoom = useStore((s) => s.ui.zoom), sel = useStore((s) => s.ui.sel), snap = useStore((s) => s.ui.snap), follow = useStore((s) => s.ui.follow), busyNow = useStore((s) => s.ui.busy), e = useEngine();
+  const p = useStore((s) => s.project), zoom = useStore((s) => s.ui.zoom), sel = useStore((s) => s.ui.sel), snap = useStore((s) => s.ui.snap), follow = useStore((s) => s.ui.follow), e = useEngine(); useStore((s) => s.ui.busy); useStore((s) => s.ui.loaded);
   const scroll = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), beats = Math.max(endBeat(p), contentEnd(p)) + 16, W = beats * zoom, spotEnd = endBeat(p), HEAD = innerWidth <= 640 ? 120 : 196, fitted = useRef(false);
   useEffect(() => { if (!fitted.current && scroll.current && p.tracks.length) { fitted.current = true; fitZoom(scroll.current.clientWidth - HEAD); } }, [p.tracks.length]);
   useFrame(() => { const x = engine.songBeat() * zoom, s = scroll.current; if (head.current) head.current.style.transform = `translateX(${x}px)`; if (s && follow && engine.playing) { const v = s.clientWidth - HEAD; if (x < s.scrollLeft || x > s.scrollLeft + v - 20) s.scrollLeft = Math.max(0, x - 40); } });
@@ -148,7 +148,7 @@ export function Arrange() {
                 {p.arr.filter((a) => a.track === t.id).map((a) => (
                   <div key={a.id} role="button" tabIndex={0} aria-label={`Clip ${a.clip.name}`} className={`clip ${sel.place === a.id ? 'sel' : ''} ${t.mute ? 'muted' : ''}`} style={{ left: a.start * zoom, width: Math.max(3, a.len * zoom - 1), background: COLORS[a.clip.color] }} onPointerDown={(ev) => clipDown(ev, a, zoom)} onKeyDown={(ev) => { if (ev.key === 'Enter') select({ track: t.id, place: a.id }, 'clip'); }}
                     data-tip="Clip: Mitte ziehen verschiebt, Ränder ziehen ändern die Länge, Alt+Ziehen kopiert. Unten bearbeitest du den Inhalt">
-                    <b>{a.clip.name}</b><Preview clip={a.clip} w={a.len * zoom} h={31} len={a.len} bpm={p.bpm} shift={a.shift} ready={!a.clip.audio || !!getBuffer(a.clip.audio.asset) || !busyNow} />
+                    <b>{a.clip.name}</b><Preview clip={a.clip} w={a.len * zoom} h={31} len={a.len} bpm={p.bpm} shift={a.shift} ready={!a.clip.audio || !!getBuffer(a.clip.audio.asset)} />
                     {(a.sweep || a.ramp) && <svg className="fade" viewBox="0 0 100 100" preserveAspectRatio="none">{a.ramp && <line x1="0" x2="100" y1={clamp(-a.ramp[0] * 5, 4, 96)} y2={clamp(-a.ramp[1] * 5, 4, 96)} />}{a.sweep && <line className="sw" x1="0" x2="100" y1={96 - a.sweep[0] * 92} y2={96 - a.sweep[1] * 92} />}</svg>}
                   </div>
                 ))}

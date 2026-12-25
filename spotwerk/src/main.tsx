@@ -8,6 +8,7 @@ import { engine } from './audio/engine';
 import { mixdown } from './audio/render';
 import { applySpot, generateSpot } from './generator';
 import { buildSpot, dropFiles, duplicate, removeSelection, show, split, togglePlay } from './actions';
+import { linkedPiece, openPiece } from './pieces';
 import { connectRemote } from './remote';
 import { edit, get, project, redo, replaceProject, restore, ui, undo, useStore } from './store';
 import { buildThumbs } from './video';
@@ -68,7 +69,8 @@ async function boot() {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])]; if (f.length) { e.preventDefault(); void dropFiles(f); } });
   void refreshStatus().then((s) => { if (s) connectRemote(); });
-  await loadAll(p); ui({});
+  const linked = async () => { const x = await linkedPiece(); if (x) await openPiece(x); }; addEventListener('hashchange', () => void linked()); await linked();
+  await loadAll(p); ui({ loaded: get().ui.loaded + 1 });
   if (project().video) void buildThumbs(project().video!, () => ui({})).catch(() => {});
 }
 void boot();

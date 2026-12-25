@@ -126,7 +126,7 @@ function setMode(c: Clip, mode: AudioRef['mode'], p: Project) {
   if (mode === 'off') { c.len = Math.max(0.05, ((dur - a.offset) * p.bpm) / 60); c.loop = false; } else c.len = Math.max(0.25, Math.round(((dur - a.offset) * a.bpm) / 60 * 4) / 4);
 }
 function Audio({ t }: { t: Target }) {
-  const p = useStore((s) => s.project), box = useRef<HTMLDivElement>(null), W = useWidth(box), a = t.clip.audio!, meta = p.assets[a.asset], ready = !!getBuffer(a.asset), { s } = useStatus();
+  const p = useStore((s) => s.project), box = useRef<HTMLDivElement>(null), W = useWidth(box), a = t.clip.audio!, meta = p.assets[a.asset], ready = !!getBuffer(a.asset), { s } = useStatus(); useStore((x) => x.ui.loaded);
   const set = (f: (x: AudioRef, c: Clip, p: Project) => void, k = '') => editClip((c, d) => f(c.audio!, c, d), k);
   const bpm = (v: number) => set((x, c, d) => { x.bpm = clamp(Math.round(v * 100) / 100, 40, 240); if (x.mode !== 'off') { const l = c.len; setMode(c, x.mode, d); const pl = d.arr.find((q) => q.clip.id === c.id); if (pl && Math.abs(pl.len - l) < 0.01) pl.len = c.len; } });
   return (

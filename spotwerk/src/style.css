@@ -73,7 +73,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 16px; border: 0; borde
 .transport .play { width: 46px; } .transport .play svg { width: 20px; height: 20px; }
 .brand { display: flex; align-items: center; gap: 6px; font-weight: 760; font-size: 16px; font-variation-settings: 'wdth' 112; height: 30px; letter-spacing: -.01em; }
 .brand svg { color: var(--acc); }
-.pname { width: 100px; background: transparent !important; border-color: transparent !important; } .pname:hover, .pname:focus { border-color: var(--line) !important; background: var(--raise) !important; }
+.pname { width: 100px; field-sizing: content; min-width: 100px; max-width: 190px; background: transparent !important; border-color: transparent !important; } .pname:hover, .pname:focus { border-color: var(--line) !important; background: var(--raise) !important; }
 .menu { position: relative; } .veil { position: fixed; inset: 0; z-index: 40; }
 .pop { position: absolute; z-index: 41; top: 34px; left: 0; background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 4px; min-width: 216px; box-shadow: 0 8px 26px rgb(0 0 0 / .28); }
 .pop button { display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 4px; } .pop button:hover { background: var(--acc); color: var(--on-acc); } .pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px; }

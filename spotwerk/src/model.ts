@@ -138,7 +138,7 @@ export type SpaceId = keyof typeof SPACES;
 
 export const COLORS = ['#ff7a5c', '#ffb14a', '#f2d64b', '#a9d65c', '#5fcf9a', '#55c6d9', '#6fa8ff', '#a48bff', '#e58bdc', '#c9b79c'];
 export const LENGTHS = [6, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360];
-export const lengthName = (s: number) => (s >= 120 && s % 60 === 0 ? `${s / 60} min` : `${String(s).replace('.', ',')} s`);
+export const lengthName = (s: number) => (s >= 120 && s % 60 === 0 ? `${s / 60} min` : `${String(+s.toFixed(2)).replace('.', ',')} s`);
 
 export const PADS: { p: number; name: string }[] = [
   { p: 36, name: 'Kick' }, { p: 38, name: 'Snare' }, { p: 39, name: 'Clap' }, { p: 42, name: 'Hi-Hat zu' },

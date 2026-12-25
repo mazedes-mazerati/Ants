@@ -8,12 +8,13 @@ export interface Sel { track: Id | null; slot: { track: Id; scene: number } | nu
 export interface UI {
   view: 'arrange' | 'session' | 'groove' | 'synth'; scene: number; link: boolean; browser: 'sounds' | 'ai' | 'artlist' | 'video'; detail: 'clip' | 'device'; sel: Sel;
   dialog: null | 'wizard' | 'export' | 'settings' | 'help'; snap: number; zoom: number; follow: boolean; toast: { text: string; kind: 'info' | 'error' } | null; busy: string | null; showBrowser: boolean;
+  /** Zählt hoch, sobald nach dem Start alle Aufnahmen geladen sind. Dann zeichnen die Clips ihre Wellenformen. */ loaded: number;
 }
 interface State { project: Project; ui: UI; canUndo: boolean; canRedo: boolean }
 
 let state: State = {
   project: newProject(), canUndo: false, canRedo: false,
-  ui: { view: 'arrange', scene: 0, link: true, browser: 'sounds', detail: 'clip', sel: { track: null, slot: null, place: null }, dialog: null, snap: 1, zoom: 14, follow: true, toast: null, busy: null, showBrowser: true },
+  ui: { view: 'arrange', scene: 0, link: true, browser: 'sounds', detail: 'clip', sel: { track: null, slot: null, place: null }, dialog: null, snap: 1, zoom: 14, follow: true, toast: null, busy: null, showBrowser: true, loaded: 0 },
 };
 const listeners = new Set<() => void>();
 let past: Project[] = [], future: Project[] = [], mergeKey = '', mergeAt = 0;

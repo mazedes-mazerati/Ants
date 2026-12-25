@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LENGTHS, lengthName, NOTES, SCALES, type ScaleId, TARGETS, clamp, fmtTime, newProject } from '../model';
 import { engine } from '../audio/engine';
 import { loadAll } from '../audio/assets';
 import { save, fileBase } from '../audio/render';
 import { reroll, setBpm, show, togglePlay } from '../actions';
 import { setKey } from '../groove';
+import { type Piece, openPiece, pieces } from '../pieces';
 import { busy, edit, openProjectFile, project, projectFile, redo, replaceProject, toast, ui, undo, useStore } from '../store';
 import { Btn, Field, Icon, Seg, files, useEngine, useFrame } from './kit';
 
@@ -25,14 +26,15 @@ function Clock() {
 }
 
 export function Top() {
-  const p = useStore((s) => s.project), cu = useStore((s) => s.canUndo), cr = useStore((s) => s.canRedo), show = useStore((s) => s.ui.showBrowser), view = useStore((s) => s.ui.view), e = useEngine(), [menu, setMenu] = useState(false), taps = useRef<number[]>([]);
+  const p = useStore((s) => s.project), cu = useStore((s) => s.canUndo), cr = useStore((s) => s.canRedo), show = useStore((s) => s.ui.showBrowser), view = useStore((s) => s.ui.view), e = useEngine(), [menu, setMenu] = useState(false), [ready, setReady] = useState<Piece[]>([]), taps = useRef<number[]>([]);
+  useEffect(() => { void pieces().then(setReady); }, []);
   const tap = () => { const n = performance.now(); taps.current = [...taps.current.filter((t) => n - t < 2500), n].slice(-6); const k = taps.current; if (k.length > 2) edit((d) => setBpm(d, Math.round((60000 * (k.length - 1)) / (k[k.length - 1] - k[0]))), 'bpm'); };
   const item = (t: string, f: () => void) => <button type="button" onClick={() => { setMenu(false); f(); }}>{t}</button>;
   return (
     <header className="top">
       <Btn icon="side" tip="Bibliothek ein- oder ausblenden" on={show && view !== 'synth'} disabled={view === 'synth'} onClick={() => ui({ showBrowser: !show })} />
       <div className="menu"><button type="button" className="brand" aria-expanded={menu} data-tip="Projekt: neu, öffnen, sichern, Einstellungen" onClick={() => setMenu(!menu)}><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M7 20v-8M13 25V7M19 21V11M25 18v-4" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" /></svg>Spotwerk</button>
-        {menu && <><div className="veil" onClick={() => setMenu(false)} /><div className="pop">{item('Neues leeres Projekt', () => { engine.stop(); engine.live.clear(); replaceProject(newProject({ length: p.length }), true); })}{item('Projekt öffnen …', openProject)}{item('Projekt sichern …', saveProject)}<hr />{item('Schlüssel & Einstellungen', () => ui({ dialog: 'settings' }))}{item('Hilfe & Gratis-Sounds', () => ui({ dialog: 'help' }))}</div></>}</div>
+        {menu && <><div className="veil" onClick={() => setMenu(false)} /><div className="pop">{item('Neues leeres Projekt', () => { engine.stop(); engine.live.clear(); replaceProject(newProject({ length: p.length }), true); })}{item('Projekt öffnen …', openProject)}{item('Projekt sichern …', saveProject)}{ready.length > 0 && <hr />}{ready.map((x) => <button key={x.id} type="button" onClick={() => { setMenu(false); void openPiece(x); }}>„{x.name}“ öffnen</button>)}<hr />{item('Schlüssel & Einstellungen', () => ui({ dialog: 'settings' }))}{item('Hilfe & Gratis-Sounds', () => ui({ dialog: 'help' }))}</div></>}</div>
       <Field className="pname" label="Projektname" value={p.name} onCommit={(v) => v.trim() && edit((d) => { d.name = v.trim().slice(0, 80); })} />
       <div className="grp transport">
         <Btn icon="start" tip="An den Anfang (Pos1)" onClick={() => e.seek(0)} />
