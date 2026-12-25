@@ -93,7 +93,8 @@ export function toSession() { const t = selected(project(), get().ui.sel); if (!
 
 /* ---------- Groove-Ansicht ---------- */
 /** Ansicht wechseln. In die Groove-Ansicht geht es mit der Szene, die gerade läuft, und die Musik spielt weiter. */
-export function show(view: 'arrange' | 'session' | 'groove') {
+export function show(view: 'arrange' | 'session' | 'groove' | 'synth') {
+  if (view === 'synth') { engine.init(); const p = project(), on = (t?: Track) => !!t && !t.sample && !!SOUNDS[t.preset]?.machine, t = on(trackById(p, get().ui.sel.track)) ? undefined : p.tracks.find(on); if (t) select({ track: t.id }); }
   if (view === 'groove' && get().ui.view !== 'groove') {
     const p = project(), run = [...engine.live.values()].find((l) => l), scene = run ? run.scene : sceneAt(p, engine.songBeat() + (engine.playing ? 0.1 : 0));
     ui({ view, scene }); const id = get().ui.sel.track, t = trackById(p, id)?.kind !== 'audio' && id ? id : p.tracks.find((x) => x.kind !== 'audio')?.id ?? null; select({ track: t, slot: t ? { track: t, scene } : null });

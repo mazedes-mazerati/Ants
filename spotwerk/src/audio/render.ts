@@ -1,6 +1,8 @@
 /** Export: Mixdown, Einzelspuren, Lautheit, fertiges Video. */
 import { AudioBufferSource, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, ALL_FORMATS, Mp4OutputFormat, Output, WebMOutputFormat, getFirstEncodableAudioCodec, type AudioCodec } from 'mediabunny';
 import { type Project, TARGETS, type TargetId, fmtTime, noteName } from '../model';
+import { loadAnalog } from './analog/node';
+import { ANALOG } from './analog/presets';
 import { RATE, blobs, dbGet, loadAll } from './assets';
 import { type Loudness, normalize, wav, zip } from './dsp';
 import { COMP_LATENCY, Rig } from './rig';
@@ -16,6 +18,7 @@ export async function mixdown(p: Project, seconds: number, solo?: string): Promi
   const [, gone] = await Promise.all([loadAll(p), loadInstruments(p)]);
   if (gone.length) throw new Error(`Aufnahmen für ${gone.join(', ')} konnten nicht geladen werden. Läuft Spotwerk noch (npm start)? Danach bitte noch einmal exportieren.`);
   const lat = Math.round(2 * COMP_LATENCY * RATE), n = Math.round(seconds * RATE), ctx = new OfflineAudioContext(2, n + lat, RATE), rig = new Rig(ctx, false);
+  if (p.tracks.some((t) => ANALOG[t.preset] && !t.sample && p.arr.some((a) => a.track === t.id)) && !(await loadAnalog(ctx))) throw new Error('Dieser Browser kann die Pulte nicht rechnen. Bitte in aktuellem Chrome, Edge, Firefox oder Safari exportieren.');
   rig.sync(p, solo); rig.master.connect(ctx.destination);
   // Abschnittsweise einplanen, damit nie der ganze Spot gleichzeitig im Audiograph hängt
   const end = (seconds * p.bpm) / 60, beat = (sec: number) => (sec * p.bpm) / 60, step = 1, ahead = 0.25;

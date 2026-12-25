@@ -1,5 +1,7 @@
 /** Mischpult und Noten-Planung. Derselbe Code läuft live (AudioContext) und beim Export (OfflineAudioContext). */
 import { type Clip, MOVES, type MoveId, type Note, type Placement, type Project, type SpaceId, type Track, clamp, dbToGain, dice, grooveAt, rng } from '../model';
+import { Unit, analogReady, loadAnalog } from './analog/node';
+import { ANALOG } from './analog/presets';
 import { getBuffer, speechOf, warped } from './assets';
 import { PAD_MIX, drumBuffer } from './drums';
 import { SAMPLED, SAMPLED_KITS, kitHit, loadSpace, playSampled, spaceBuffer } from './sampler';
@@ -90,7 +92,7 @@ export class Strip {
   input: GainNode; sweep: BiquadFilterNode; low: BiquadFilterNode; mid: BiquadFilterNode; high: BiquadFilterNode; lp: BiquadFilterNode; hp: BiquadFilterNode;
   pre: GainNode; shaper: WaveShaperNode; post: GainNode; comp: DynamicsCompressorNode; makeup: GainNode; pump: GainNode; ramp: GainNode; fader: GainNode; pan: StereoPannerNode; out: GainNode;
   rev: GainNode; dly: GainNode; meter: AnalyserNode | null = null;
-  turns = new Map<number, number>();
+  turns = new Map<number, number>(); unit: Unit | null = null;
   voices: VoiceHandle[] = []; hat: VoiceHandle | null = null; last: { pitch: number; end: number; v: VoiceHandle } | null = null;
   constructor(public ctx: BaseAudioContext, rig: Rig, live: boolean) {
     const g = () => ctx.createGain(), f = (type: BiquadFilterType, freq: number, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.automationRate = 'k-rate'; n.frequency.value = freq; n.Q.value = q; return n; };
@@ -107,11 +109,12 @@ export class Strip {
   bus: AudioNode | null = null;
   route(to: AudioNode) { if (this.bus === to) return; if (this.bus) this.out.disconnect(this.bus); this.out.connect(to); this.bus = to; }
   stopAll(t: number) {
-    this.voices.forEach((v) => v.stop(t)); this.voices = []; this.hat = null; this.last = null;
+    if (this.unit) this.unit.panic(t); else this.voices.forEach((v) => v.stop(t));
+    this.voices = []; this.hat = null; this.last = null;
     for (const p of [this.pump.gain, this.ramp.gain]) { p.cancelScheduledValues(t); p.setTargetAtTime(1, t, 0.01); }
     this.sweep.frequency.cancelScheduledValues(t); this.sweep.frequency.setTargetAtTime(20000, t, 0.01);
   }
-  dispose() { this.stopAll(this.ctx.currentTime); this.out.disconnect(); this.rev.disconnect(); this.dly.disconnect(); }
+  dispose() { this.stopAll(this.ctx.currentTime); this.unit?.dispose(); this.out.disconnect(); this.rev.disconnect(); this.dly.disconnect(); }
 }
 
 /** Spieler treffen nie alle exakt zugleich: 0 bis 9 ms später, je Ton verschieden, aber bei jedem Durchlauf gleich. */
@@ -178,7 +181,7 @@ export class Rig {
     for (const x of p.tracks) {
       let s = this.strips.get(x.id);
       if (!s) this.strips.set(x.id, (s = new Strip(this.ctx, this, this.live)));
-      s.route(x.role === 'music' ? this.music : this.other);
+      s.route(x.role === 'music' ? this.music : this.other); this.unit(s, x);
       set(s.low.gain, x.fx.low); set(s.mid.gain, x.fx.mid); set(s.high.gain, x.fx.high);
       set(s.lp.frequency, x.fx.filter < -0.02 ? 20000 * 2 ** (x.fx.filter * 8) : 20000);
       set(s.hp.frequency, x.fx.filter > 0.02 ? 20 * 2 ** (x.fx.filter * 8.5) : 10);
@@ -195,6 +198,17 @@ export class Rig {
     set(this.tLow.gain, -p.master.tone * 4); set(this.tHigh.gain, p.master.tone * 4);
     const g = p.master.glue, th = -6 - 20 * g, ra = 1 + 2 * g;
     set(this.glue.threshold, th); set(this.glue.ratio, ra); set(this.glueGain.gain, dbToGain(th * (1 - 1 / ra) * 0.45)); set(this.master.gain, dbToGain(p.master.vol));
+  }
+
+  /** Pulte leben dauerhaft auf ihrer Spur. Fehlt der Klangkern noch, wird er live nachgeladen. */
+  private unit(s: Strip, t: Track): Unit | null {
+    const want = t.kind === 'synth' && !t.sample && ANALOG[t.preset]?.machine;
+    if (s.unit && s.unit.machine !== want) { s.unit.panic(this.ctx.currentTime); s.unit.dispose(); s.unit = null; }
+    if (!want) return null;
+    if (s.unit) s.unit.set(t, this.bpm);
+    else if (analogReady(this.ctx)) s.unit = new Unit(this.ctx, s.input, t, this.bpm);
+    else if (this.live) void loadAnalog(this.ctx).then((ok) => { if (ok) this.sync(this.project); });
+    return s.unit;
   }
 
   timeOf = (beat: number) => this.t0 + ((beat - this.b0) * 60) / this.bpm;
@@ -239,7 +253,7 @@ export class Rig {
   }
 
   /** Eine Note auf einer Spur: Drum-Pad, Sampler oder Synth. */
-  hit(strip: Strip, track: Track, pitch: number, vel: number, t: number, dur: number, x: Extra = {}): VoiceHandle | null {
+  hit(strip: Strip, track: Track, pitch: number, vel: number, t: number, dur: number, x: Extra = {}, held = false): VoiceHandle | null {
     const mac = x.m ? { ...track.macros, ...x.m } : track.macros, turn = strip.turns.get(pitch) ?? Math.abs(Math.round(pitch * 7)) % 5;
     strip.turns.set(pitch, turn + 1);
     if (track.kind === 'drums') {
@@ -252,6 +266,7 @@ export class Rig {
       strip.voices.push(v);
       return v;
     }
+    if (!track.sample && ANALOG[track.preset]) { const v = strip.unit?.play(t, dur, pitch + (x.tune ?? 0), vel, x.m, x.gl, held) ?? null; if (v) strip.voices.push(v); return v; }
     if (!track.sample && SAMPLED[track.preset]) {
       const v = playSampled(this.ctx, strip.input, track.preset, mac, pitch, vel, t, dur, turn, x.gl);
       if (v) strip.voices.push(v);

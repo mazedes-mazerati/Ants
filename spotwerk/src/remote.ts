@@ -1,9 +1,11 @@
 /** Fernsteuerung: führt Befehle der MCP-Steuerung (server/mcp.mjs) im offenen Fenster aus.
  *  Alles läuft über dieselben Aktionen wie die Oberfläche und lässt sich mit Strg+Z zurücknehmen. */
-import { type Clip, type Fx, GROOVES, type GrooveId, MOVES, type MoveId, type Note, PADS, type Placement, SCALES, SPACES, type ScaleId, type SpaceId, TARGETS, type TargetId, type Track, endBeat, inScale, newTrack, noteName, trackColor, uid } from './model';
+import { type Clip, type Fx, GROOVES, type GrooveId, MOVES, type MoveId, type Note, PADS, type Placement, SCALES, SPACES, type ScaleId, type SpaceId, TARGETS, type TargetId, type Track, endBeat, inScale, newTrack, noteName, setPreset, trackColor, uid } from './model';
 import { type AIKind, LAYERS, createAI, needsKey } from './ai';
 import { api } from './api';
 import { buildSpot, cutTimes, dropFiles, editPattern, findCuts, importAudio, loadVideo, makeRoom, newSeed, pickScene, placeAudio, setBpm, show } from './actions';
+import { MACHINES } from './audio/analog/panel';
+import { ANALOG } from './audio/analog/presets';
 import { DRUMKITS, SOUNDS } from './audio/catalog';
 import { type LibItem, builtinAsset, library } from './audio/assets';
 import { bands, measure } from './audio/dsp';
@@ -12,7 +14,7 @@ import { fileBase, finish, master, mixdown, rights, rightsWarnings, stems, video
 import { MACROS } from './audio/synth';
 import { STYLES } from './generator';
 import { appendScene, linked, setKey } from './groove';
-import { edit, get, project, projectFile, redo, toast, trackById, ui, undo } from './store';
+import { edit, get, project, projectFile, redo, select, toast, trackById, ui, undo } from './store';
 import { refreshStatus } from './ui/status';
 
 type Args = Record<string, any>;
@@ -82,7 +84,7 @@ function overview() {
 const FXMAP: Record<string, keyof Fx> = { baesse: 'low', mitten: 'mid', hoehen: 'high', filter: 'filter', zerre: 'drive', druck: 'comp' };
 function applyTrack(t: Track, a: Args) {
   if (a.name !== undefined) t.name = String(a.name).trim().slice(0, 40) || t.name;
-  if (a.klang !== undefined) { const list = t.kind === 'drums' ? DRUMKITS : t.kind === 'synth' ? SOUNDS : fail('Audiospuren haben keinen Klang.'); t.preset = oneOf(a.klang, Object.keys(list), 'Klang'); delete t.sample; }
+  if (a.klang !== undefined) { const list = t.kind === 'drums' ? DRUMKITS : t.kind === 'synth' ? SOUNDS : fail('Audiospuren haben keinen Klang.'); setPreset(t, oneOf(a.klang, Object.keys(list), 'Klang')); }
   if (a.aufgabe !== undefined) t.role = oneOf(a.aufgabe, ['music', 'voice', 'sfx'], 'Aufgabe');
   if (a.pegel !== undefined) t.vol = num(a.pegel, -60, 6, 'Pegel');
   if (a.seite !== undefined) t.pan = num(a.seite, -1, 1, 'Seite');
@@ -113,7 +115,7 @@ export const commands: Record<string, (a: Args) => unknown> = {
   klaenge: async (a) => {
     const q = String(a.suche ?? '').toLowerCase().split(/\s+/).filter(Boolean), ok = (...x: (string | undefined)[]) => { const h = x.join(' ').toLowerCase(); return q.every((w) => h.includes(w)); };
     return {
-      instrumente: Object.entries(SOUNDS).filter(([id, s]) => ok(id, s.name, s.cat, s.hint)).map(([id, s]) => ({ klang: id, name: s.name, art: s.cat, aufnahme: s.real, umfang: s.range?.map(noteName).join(' bis '), hinweis: s.hint })),
+      instrumente: Object.entries(SOUNDS).filter(([id, s]) => ok(id, s.name, s.cat, s.hint)).map(([id, s]) => ({ klang: id, name: s.name, art: s.cat, aufnahme: s.real, ...(s.machine ? { pult: MACHINES[s.machine].name } : {}), umfang: s.range?.map(noteName).join(' bis '), hinweis: s.hint })),
       drumkits: Object.entries(DRUMKITS).filter(([id, k]) => ok(id, k.name, k.hint, 'drumkit')).map(([id, k]) => ({ klang: id, name: k.name, aufnahme: k.mixed ? 'Kick synthetisch, sonst Aufnahmen' : k.real, hinweis: k.hint })),
       samples: (await library()).filter((i: LibItem) => ok(i.id, i.name, i.cat, ...i.tags)).slice(0, q.length ? 60 : 0).map((i: LibItem) => ({ sample: i.id, name: i.name, art: i.cat, sekunden: r1(i.dur), bpm: i.bpm })),
       ...(q.length ? {} : { hinweis_samples: 'Mit „suche“ erscheinen auch passende CC0-Samples.', pads: PADS.map((x) => x.name), regler: MACROS.map((m) => ({ regler: m.id, name: m.name, hinweis: m.hint })), stile: STYLES.map((s) => ({ stil: s.id, name: s.name, hinweis: s.hint, gut_fuer: s.good, bpm: s.bpm, durchkomponiert: !!(s.premium || s.house), ganzer_track: !!s.house })), grooves: Object.entries(GROOVES).map(([id, g]) => ({ groove: id, name: g.name, hinweis: g.hint })), griffe: Object.entries(MOVES).map(([id, m]) => ({ griff: id, name: m.name, hinweis: m.hint })), regler_drums: [{ regler: 'tune', name: 'Tonhöhe, 0.5 ist neutral' }, { regler: 'dec', name: 'Ausklang, 1 ist voll' }], raeume: Object.entries(SPACES).map(([id, s]) => ({ raum: id, ...s })), ziele: Object.entries(TARGETS).map(([id, t]) => ({ ziel: id, name: t.name, lufs: t.lufs })), ki_bausteine: LAYERS.map((l) => ({ baustein: l.id, name: l.name })) }),
@@ -159,6 +161,27 @@ export const commands: Record<string, (a: Args) => unknown> = {
     return trackInfo(t);
   },
   spur_loeschen: (a) => { const t = track(a.spur); edit((p) => { p.tracks = p.tracks.filter((x) => x.id !== t.id); p.arr = p.arr.filter((x) => x.track !== t.id); }); said(`Spur „${t.name}“ gelöscht.`); return { geloescht: t.name }; },
+
+  pult: (a) => {
+    const t = track(a.spur); if (a.klang !== undefined && !ANALOG[String(a.klang)]) fail(`„${a.klang}“ ist kein Klang der Pulte. Möglich: ${Object.keys(ANALOG).join(', ')}`);
+    if (a.klang === undefined && (!ANALOG[t.preset] || t.sample)) fail(`Spur „${t.name}“ spielt kein Pult. Gib „klang“ an, z. B. p26-bass oder p20-acid.`); if (t.kind !== 'synth') fail('Pulte laufen nur auf Synth-Spuren.');
+    const M = MACHINES[ANALOG[String(a.klang ?? t.preset)].machine], outs = M.outs.map((o) => o.id), ins = M.ins.map((i) => i.id), p: Record<string, number> = {}, plug: [string, string][] = [];
+    for (const [k, v] of Object.entries((a.regler ?? {}) as Record<string, unknown>)) { const x = M.params.find((q) => q.id === k) ?? fail(`Regler „${k}“ gibt es am ${M.name} nicht. Möglich: ${M.params.map((q) => q.id).join(', ')}`); p[k] = x.sw && typeof v === 'string' ? x.sw.indexOf(oneOf(v, x.sw, x.n)) : num(v, x.min, x.max, x.n); if (x.sw) p[k] = Math.round(p[k]); }
+    for (const c of (a.stecken ?? []) as unknown[]) { const [f, i] = Array.isArray(c) ? c : fail('Kabel sind Paare [Ausgang, Eingang].'); plug.push([oneOf(f, outs, 'Ausgang'), oneOf(i, ins, 'Eingang')]); }
+    const pull = ((a.ziehen ?? []) as unknown[]).map((i) => oneOf(i, ins, 'Eingang')), touch = a.klang !== undefined || a.zuruecksetzen || a.alle_kabel_ab || pull.length || plug.length || Object.keys(p).length;
+    if (touch) {
+      edit((d) => {
+        const x = trackById(d, t.id)!; if (a.klang !== undefined) setPreset(x, String(a.klang)); if (a.zuruecksetzen) delete x.synth;
+        if (Object.keys(p).length) { const s = (x.synth ??= {}); s.p = { ...s.p, ...p }; }
+        if (a.alle_kabel_ab || pull.length || plug.length) { const s = (x.synth ??= {}), old = a.alle_kabel_ab ? [] : (s.c ?? ANALOG[x.preset].c ?? []); s.c = [...old.filter((c) => !pull.includes(c[1]) && !plug.some((n) => n[1] === c[1])), ...plug]; }
+      });
+      select({ track: t.id }); said(`${M.name} auf „${t.name}“ eingestellt.`);
+    }
+    const n = track(t.id), q = ANALOG[n.preset], cables = n.synth?.c ?? q.c ?? [];
+    return { spur: trackInfo(n), pult: M.name, nach: M.after, klang: n.preset, kabel: cables,
+      regler: M.params.map((x) => { const v = n.synth?.p?.[x.id] ?? q.p[x.id] ?? x.def; return a.kurz ? { regler: x.id, wert: r3(v) } : { regler: x.id, name: x.n, wert: r3(v), anzeige: x.sw ? x.sw[Math.round(v)] : x.fmt(v), ...(x.sw ? { stufen: x.sw } : { min: x.min, max: x.max }), hinweis: x.tip }; }),
+      ...(a.kurz ? {} : { ausgaenge: M.outs.map((o) => ({ buchse: o.id, name: o.n, hinweis: o.tip })), eingaenge: M.ins.map((i) => ({ buchse: i.id, name: i.n, ohne_kabel: i.norm || null, hinweis: i.tip })) }) };
+  },
 
   clips: (a) => {
     if (a.szene !== undefined) { const t = track(a.spur), c = t.slots[sceneOf(a.szene)]; return { spur: trackInfo(t), szene: project().scenes[sceneOf(a.szene)], muster: c ? { name: c.name, laenge: c.len, noten: noteList(t, c), stellen_im_arrangement: linked(project(), t.id, c).length } : null }; }

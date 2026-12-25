@@ -8,7 +8,7 @@ import { setKey } from '../groove';
 import { busy, edit, openProjectFile, project, projectFile, redo, replaceProject, toast, ui, undo, useStore } from '../store';
 import { Btn, Field, Icon, Seg, files, useEngine, useFrame } from './kit';
 
-export function ViewSwitch() { const v = useStore((s) => s.ui.view); return <Seg label="Ansicht" value={v} onChange={show} options={[['arrange', 'Arrangement', 'Der fertige Track auf der Zeitachse (Tab)'], ['session', 'Session', 'Clips frei starten und ausprobieren (Tab)'], ['groove', 'Groove', 'Muster bauen, Klang formen und live spielen wie an einem Gerät (Tab)']]} />; }
+export function ViewSwitch() { const v = useStore((s) => s.ui.view); return <Seg label="Ansicht" value={v} onChange={show} options={[['arrange', 'Arrangement', 'Der fertige Track auf der Zeitachse (Tab)'], ['session', 'Session', 'Clips frei starten und ausprobieren (Tab)'], ['groove', 'Groove', 'Muster bauen, Klang formen und live spielen wie an einem Gerät (Tab)'], ['synth', 'Synths', 'Zwei analoge Pulte mit allen Reglern und Kabeln (Tab)']]} />; }
 
 export async function openProject() { const [f] = await files('.spotwerk,application/json'); if (f) await busy('Projekt wird geöffnet …', async () => { const p = await openProjectFile(f); engine.stop(); replaceProject(p); const miss = await loadAll(p); if (miss.length) toast(`Nicht gefunden: ${miss.join(', ')}`, 'error'); }); }
 export const saveProject = () => busy('Projekt wird gesichert …', async () => save(await projectFile(project()), `${fileBase(project())}.spotwerk`));
@@ -25,12 +25,12 @@ function Clock() {
 }
 
 export function Top() {
-  const p = useStore((s) => s.project), cu = useStore((s) => s.canUndo), cr = useStore((s) => s.canRedo), show = useStore((s) => s.ui.showBrowser), e = useEngine(), [menu, setMenu] = useState(false), taps = useRef<number[]>([]);
+  const p = useStore((s) => s.project), cu = useStore((s) => s.canUndo), cr = useStore((s) => s.canRedo), show = useStore((s) => s.ui.showBrowser), view = useStore((s) => s.ui.view), e = useEngine(), [menu, setMenu] = useState(false), taps = useRef<number[]>([]);
   const tap = () => { const n = performance.now(); taps.current = [...taps.current.filter((t) => n - t < 2500), n].slice(-6); const k = taps.current; if (k.length > 2) edit((d) => setBpm(d, Math.round((60000 * (k.length - 1)) / (k[k.length - 1] - k[0]))), 'bpm'); };
   const item = (t: string, f: () => void) => <button type="button" onClick={() => { setMenu(false); f(); }}>{t}</button>;
   return (
     <header className="top">
-      <Btn icon="side" tip="Bibliothek ein- oder ausblenden" on={show} onClick={() => ui({ showBrowser: !show })} />
+      <Btn icon="side" tip="Bibliothek ein- oder ausblenden" on={show && view !== 'synth'} disabled={view === 'synth'} onClick={() => ui({ showBrowser: !show })} />
       <div className="menu"><button type="button" className="brand" aria-expanded={menu} data-tip="Projekt: neu, öffnen, sichern, Einstellungen" onClick={() => setMenu(!menu)}><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M7 20v-8M13 25V7M19 21V11M25 18v-4" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" /></svg>Spotwerk</button>
         {menu && <><div className="veil" onClick={() => setMenu(false)} /><div className="pop">{item('Neues leeres Projekt', () => { engine.stop(); engine.live.clear(); replaceProject(newProject({ length: p.length }), true); })}{item('Projekt öffnen …', openProject)}{item('Projekt sichern …', saveProject)}<hr />{item('Schlüssel & Einstellungen', () => ui({ dialog: 'settings' }))}{item('Hilfe & Gratis-Sounds', () => ui({ dialog: 'help' }))}</div></>}</div>
       <Field className="pname" label="Projektname" value={p.name} onCommit={(v) => v.trim() && edit((d) => { d.name = v.trim().slice(0, 80); })} />

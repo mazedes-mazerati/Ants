@@ -1,8 +1,9 @@
 /** Linke Leiste: Sounds, KI, Artlist, Video. */
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import type { AssetMeta } from '../model';
+import { type AssetMeta, setPreset } from '../model';
 import { type LibItem, addAsset, bpmFromName, builtinAsset, decode, library, loadAsset } from '../audio/assets';
-import { DRUMKITS, SOUNDS } from '../audio/catalog';
+import { GROUPS, DRUMKITS, SOUNDS, groupOf } from '../audio/catalog';
+import { Unit, loadAnalog } from '../audio/analog/node';
 import { drumBuffer } from '../audio/drums';
 import { engine } from '../audio/engine';
 import { SAMPLED_KITS, kitHit, playSampled, warmNotes } from '../audio/sampler';
@@ -22,6 +23,11 @@ function out() { engine.init(); engine.stopPreview(); const g = engine.ctx.creat
 async function hearPatch(id: string) {
   const s = SOUNDS[id], g = out(), [lo, hi] = s.range ?? [55, 72], mid = Math.round((lo + hi) / 2), wide = s.cat === 'Fläche' || s.cat === 'Streicher' && !/spic|pizz/.test(id);
   const notes = s.once ? [[mid, 0, 1.6]] : wide ? [0, 7, 16].map((d) => [mid - 9 + d, 0, 2]) : [0, 7, 12, 16].map((d, i) => [(s.cat === 'Bass' ? lo + 5 : mid - 6) + d, i * 0.22, s.real ? 1.4 : 0.2]);
+  if (s.machine) {
+    if (!(await loadAnalog(engine.ctx))) return void toast('Dieser Browser kann die Pulte nicht abspielen.', 'error');
+    const u = new Unit(engine.ctx, g, { preset: id, macros: {} }, project().bpm), t = engine.ctx.currentTime + 0.03, solo = s.cat === 'Effekt' ? [[mid, 0, 0.5], [mid + 5, 0.6, 0.9]] : wide ? [[mid, 0, 1.8]] : notes;
+    solo.forEach(([p, at, d]) => u.play(t + at, d, p, 0.8)); setTimeout(() => u.dispose(), 5000); return;
+  }
   if (s.sampled) await warmNotes(id, notes.map((n) => n[0]), 0.7); else noiseBuffer(engine.ctx);
   const t = engine.ctx.currentTime + 0.03;
   notes.forEach(([p, at, d], i) => { if (s.sampled) playSampled(engine.ctx, g, id, {}, p, wide ? 0.6 : 0.6 + i * 0.06, t + at, d, i); else playVoice(engine.ctx, g, PATCHES[id], {}, p, wide ? 0.6 : 0.8, t + at, d); });
@@ -65,15 +71,15 @@ function Sounds() {
   const scan = () => api.library().then(setMine).catch((e) => toast(String(e.message ?? e), 'error'));
   useEffect(() => { if (s) void scan(); }, [!!s]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), ok = (...x: string[]) => { const h = x.join(' ').toLowerCase(); return words.every((w) => h.includes(w)); }, show = (c: string) => cat === c || cat === 'Alle';
-  const usePatch = (id: string) => { const t = trackById(project(), get().ui.sel.track); if (t?.kind === 'synth') edit((p) => { const x = trackById(p, t.id)!; x.preset = id; delete x.sample; }); else addTrack('synth', { preset: id }); };
+  const usePatch = (id: string) => { const t = trackById(project(), get().ui.sel.track); if (t?.kind === 'synth') edit((p) => { setPreset(trackById(p, t.id)!, id); }); else addTrack('synth', { preset: id }); };
   const useKit = (id: string) => { const t = trackById(project(), get().ui.sel.track); if (t?.kind === 'drums') edit((p) => { trackById(p, t.id)!.preset = id; }); else addTrack('drums', { preset: id }); };
-  const patches = Object.entries(SOUNDS).filter(([, p]) => ok(p.name, p.cat, p.hint, p.real ? 'echt aufnahme' : 'synthesizer')), kits = Object.entries(DRUMKITS).filter(([, k]) => ok(k.name, k.hint, 'drumkit', k.real ? 'echt aufnahme' : 'elektronisch')), items = lib.filter((i) => ok(i.name, i.cat, ...i.tags)), own = (mine?.files ?? []).filter((f) => ok(f)).slice(0, 400);
+  const patches = Object.entries(SOUNDS).filter(([id, p]) => ok(p.name, p.cat, p.hint, p.real ? 'echt aufnahme' : 'synthesizer', p.machine ? groupOf(id) : '')), kits = Object.entries(DRUMKITS).filter(([, k]) => ok(k.name, k.hint, 'drumkit', k.real ? 'echt aufnahme' : 'elektronisch')), items = lib.filter((i) => ok(i.name, i.cat, ...i.tags)), own = (mine?.files ?? []).filter((f) => ok(f)).slice(0, 400);
   const cats = [...new Set(lib.map((i) => i.cat))];
   return (
     <>
       <div className="find"><input type="search" placeholder="Klang suchen, z. B. Kick" aria-label="Klang suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /><select aria-label="Kategorie" value={cat} onChange={(e) => setCat(e.target.value)}>{CATS.filter((c) => c !== 'Mein Ordner' || s).map((c) => <option key={c}>{c}</option>)}</select></div>
       <div className="list">
-        {show('Instrumente') && [true, false].map((real) => { const l = patches.filter(([, x]) => x.real === real); return l.length > 0 && <div key={String(real)}><h3>{real ? 'Echte Instrumente' : 'Synthesizer'}</h3><ul>{l.map(([id, x]) => <Row key={id} id={id} name={x.name} sub={x.cat} hint={`${x.hint}. Auf eine Spur ziehen oder + klicken`} onPlay={() => void hearPatch(id)} onAdd={() => usePatch(id)} drag={() => ({ type: 'patch', id })} />)}</ul></div>; })}
+        {show('Instrumente') && GROUPS.map((group) => { const l = patches.filter(([id]) => groupOf(id) === group); return l.length > 0 && <div key={group}><h3>{group}</h3><ul>{l.map(([id, x]) => <Row key={id} id={id} name={x.name} sub={x.cat} hint={`${x.hint}. Auf eine Spur ziehen oder + klicken`} onPlay={() => void hearPatch(id)} onAdd={() => usePatch(id)} drag={() => ({ type: 'patch', id })} />)}</ul></div>; })}
         {show('Drumkits') && kits.length > 0 && <><h3>Drumkits</h3><ul>{kits.map(([id, x]) => <Row key={id} id={id} name={x.name} sub={x.mixed ? 'Aufnahme, eigene Kick' : x.real ? 'Aufnahme' : ''} hint={`${x.hint}. Auf eine Drum-Spur ziehen oder + klicken`} onPlay={() => void hearKit(id)} onAdd={() => useKit(id)} drag={() => ({ type: 'kit', id })} />)}</ul></>}
         {cats.filter((c) => (cat === 'Instrumente' ? c === 'Instrumente' : show(c))).map((c) => { const l = items.filter((i) => i.cat === c); return l.length ? <div key={c}><h3>{c === 'Instrumente' ? 'Instrument-Samples' : c}</h3><ul>{l.map((i) => <Row key={i.id} id={i.id} name={i.name} sub={i.bpm ? `${Math.round(i.bpm)} BPM` : secs(i.dur)} hint="Gemeinfrei (CC0), auch für Werbung. Ins Arrangement, auf ein Drum-Pad oder ein Instrument ziehen" onPlay={() => void hearAsset(i.id, async () => { const a = await builtinAsset(i); return a && loadAsset(a); })} onAdd={async () => { const a = await busy('Sound wird geladen …', () => builtinAsset(i)); if (a) placeAudio(a, where()); }} drag={() => ({ type: 'asset', get: () => builtinAsset(i) })} />)}</ul></div> : null; })}
         {s && show('Mein Ordner') && <><h3>Mein Ordner <Btn className="xs" tip="Ordner neu einlesen" onClick={() => void scan()}>Neu einlesen</Btn></h3>{own.length ? <ul>{own.map((f) => { const n = f.replace(/^.*\//, ''); return <Row key={f} id={f} name={n.replace(/\.\w+$/, '')} sub={f.includes('/') ? f.split('/').slice(-2)[0].slice(0, 16) : ''} hint={f} onPlay={() => void hearAsset(f, async () => decode(await api.libraryFile(f)))} onAdd={async () => { const a = await busy('Sound wird geladen …', () => localAsset(f)); if (a) placeAudio(a, where()); }} drag={() => ({ type: 'asset', get: () => localAsset(f) })} />; })}</ul> : <p className="note">Lege heruntergeladene Sample-Packs in diesen Ordner, dann erscheinen sie hier: <code>{mine?.path ?? s.libraryPath}</code></p>}</>}

@@ -1,11 +1,11 @@
 /** Groove-Ansicht: der Track als Instrument zum Anfassen. Ein Bildschirm, vier Regler, sechzehn Schritte, Pads und Griffe.
  *  Jeder Regler gehört zu dem Wert mit demselben Zeichen auf dem Bildschirm. Zeichen und Farbe zusammen, damit es auch ohne Farbsehen klappt. */
 import { type PointerEvent as RPE, useEffect, useMemo, useRef, useState } from 'react';
-import { COLORS, type Clip, GROOVES, type GrooveId, MOVES, type MoveId, NOTES, type Note, PADS, type Project, type Track, clamp, endBeat, noteName, uid } from '../model';
-import { CATS, DRUMKITS, SOUNDS } from '../audio/catalog';
+import { COLORS, type Clip, GROOVES, type GrooveId, MOVES, type MoveId, NOTES, type Note, PADS, type Project, type Track, clamp, endBeat, noteName, setPreset, uid } from '../model';
+import { DRUMKITS, SOUNDS, SOUND_GROUPS } from '../audio/catalog';
 import { engine } from '../audio/engine';
 import { MACROS } from '../audio/synth';
-import { editPattern, pickScene, setBpm } from '../actions';
+import { editPattern, pickScene, setBpm, show } from '../actions';
 import { EVERY, appendScene, chordOn, linked, mainPad, padNotes, resized, setKey, stepNotes, suggest, toggleStep, tuneStep } from '../groove';
 import { edit, project, select, toast, trackById, ui, useStore } from '../store';
 import { Btn, Knob, Seg, drag, useEngine, useFrame } from './kit';
@@ -138,7 +138,7 @@ export function Groove() {
   if (!t) return <section className="groove" aria-label="Groove"><div className="bar-tools"><ViewSwitch /></div><p className="empty">Hier entstehen Grooves. Bau dir mit dem Spot-Assistenten einen House-Track oder leg im Arrangement eine Drum-Spur an.</p></section>;
 
   const pars = trackPars(t, p), shown = editing !== null && clip ? stepPars(t, clip, scene, editing, pad, p.bpm)[sub] : pars[page], keys = padNotes(p, low + oct * 12, 15), put = (step: number): Note[] => (drums ? [{ p: pad!, s: step / 4, l: 0.25, v: 0.8 }] : played.current?.t === t.id ? played.current.n.map((x) => ({ p: x, s: step / 4, l: 0.25, v: 0.8 })) : suggest(clip, step, keys[0]));
-  const name = pad !== undefined ? PADS.find((x) => x.p === pad)?.name ?? 'Pad' : '', places = clip ? linked(p, t.id, clip).length : 0, list = t.kind === 'drums' ? DRUMKITS : SOUNDS, ids = Object.keys(list), swap = (id: string) => edit((d) => { const x = trackById(d, t.id)!; x.preset = id; delete x.sample; });
+  const name = pad !== undefined ? PADS.find((x) => x.p === pad)?.name ?? 'Pad' : '', places = clip ? linked(p, t.id, clip).length : 0, list = t.kind === 'drums' ? DRUMKITS : SOUNDS, ids = Object.keys(list), swap = (id: string) => edit((d) => { const x = trackById(d, t.id)!; setPreset(x, id); });
   const open = (step: number) => { if (!stepNotes(clip, step, pad).length) editPattern(t.id, scene, (c) => toggleStep(c, step, put(step), pad, true)); setAt(step); };
   const hear = (n: Note[]) => { if (!engine.playing) for (const x of n) engine.blip(t, x.p, x.v); };
   const press = (ev: RPE<HTMLButtonElement>, i: number) => {
@@ -183,7 +183,7 @@ export function Groove() {
               <p>{p.scenes[scene]}{clip ? `, Takt ${cur + 1} von ${count}${drums && editing === null ? `, Pad ${name}` : ''}` : ', noch kein Muster'}</p>
               <h2>{editing !== null ? `Schritt ${(editing % 16) + 1}` : t.name}</h2>
               {editing !== null ? <div className="row"><span className="s-sub">{drums ? name : [...new Set(stepNotes(clip, editing).map((n) => noteName(n.p)))].join(' ')}</span><button type="button" className="sb" onClick={() => { editPattern(t.id, scene, (c) => toggleStep(c, editing, [], pad, false)); setAt(null); }}>Löschen</button><button type="button" className="sb" onClick={() => { setAt(null); setFine(false); }}>Fertig</button></div>
-                : <div className="row pick"><button type="button" className="sb" aria-label="Vorheriger Klang" onClick={() => swap(ids[(ids.indexOf(t.preset) - 1 + ids.length) % ids.length])}>‹</button><select aria-label="Klang" value={t.preset} onChange={(ev) => swap(ev.target.value)}>{drums ? ids.map((k) => <option key={k} value={k}>{DRUMKITS[k].name}</option>) : CATS.map((c) => <optgroup key={c} label={c}>{ids.filter((k) => SOUNDS[k].cat === c).map((k) => <option key={k} value={k}>{SOUNDS[k].name}</option>)}</optgroup>)}</select><button type="button" className="sb" aria-label="Nächster Klang" onClick={() => swap(ids[(ids.indexOf(t.preset) + 1) % ids.length])}>›</button></div>}
+                : <div className="row pick"><button type="button" className="sb" aria-label="Vorheriger Klang" onClick={() => swap(ids[(ids.indexOf(t.preset) - 1 + ids.length) % ids.length])}>‹</button><select aria-label="Klang" value={t.preset} onChange={(ev) => swap(ev.target.value)}>{drums ? ids.map((k) => <option key={k} value={k}>{DRUMKITS[k].name}</option>) : SOUND_GROUPS.map(([c, l]) => <optgroup key={c} label={c}>{l.map((k) => <option key={k} value={k}>{SOUNDS[k].name}</option>)}</optgroup>)}</select><button type="button" className="sb" aria-label="Nächster Klang" onClick={() => swap(ids[(ids.indexOf(t.preset) + 1) % ids.length])}>›</button>{t.kind === 'synth' && SOUNDS[t.preset]?.machine && !t.sample && <button type="button" className="sb" data-tip="Alle Regler und Kabel dieses Synthesizers" onClick={() => show('synth')}>Pult</button>}</div>}
             </div>
             <Strip t={t} clip={clip} bar={cur} />
             <Rings p={p} scene={scene} track={t.id} />

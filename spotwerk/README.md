@@ -1,6 +1,6 @@
 # Spotwerk
 
-Musikstudio im Browser für Werbespots. Aufgebaut wie Ableton Live (Session mit Clips und Szenen, Arrangement auf der Zeitachse), aber auf Werbung zugeschnitten: Video laden, Schnitte erkennen, Musik darauf ausrichten, in Sendelautheit exportieren.
+Musikstudio im Browser für Werbespots und House-Tracks. Aufgebaut wie Ableton Live (Session mit Clips und Szenen, Arrangement auf der Zeitachse), aber auf Werbung zugeschnitten: Video laden, Schnitte erkennen, Musik darauf ausrichten, in Sendelautheit exportieren.
 
 ## Starten
 
@@ -18,7 +18,7 @@ Zum Weiterentwickeln: `npm run dev`.
 ## In vier Schritten zum Spot
 
 1. Werbeclip ins Fenster ziehen. Harte Schnitte werden erkannt, die Spotlänge passt sich an.
-2. **Spot-Assistent** öffnen, Stil und Energie wählen. Es entsteht ein komplettes Arrangement, jede Note ist bearbeitbar. Für hochwertige Marken gibt es drei durchkomponierte Stile: **Signature** (Filz-Klavier, Streicher), **Keynote** (Marimba, Pizzicato, tiefe Kick) und **Couture** (tiefe Streicher, Sub, Uhrwerk).
+2. **Spot-Assistent** öffnen, Stil und Energie wählen. Es entsteht ein komplettes Arrangement, jede Note ist bearbeitbar. Für hochwertige Marken gibt es drei durchkomponierte Stile: **Signature** (Filz-Klavier, Streicher), **Keynote** (Marimba, Pizzicato, tiefe Kick) und **Couture** (tiefe Streicher, Sub, Uhrwerk). Für den Club gibt es **House**, **Deep House**, **Tech House** und **Afro House**, auf Wunsch als ganzer Track mit Intro, Break und Höhepunkt bis sieben Minuten.
 3. Klänge tauschen, Noten ändern, Sprecher und Effekte dazulegen. Die Zeile ganz unten erklärt immer das Element unter der Maus.
 4. **Export**: fertiges Video, WAV, Einzelspuren oder Rechtenachweis.
 
@@ -28,17 +28,35 @@ Zum Weiterentwickeln: `npm run dev`.
 | --- | --- |
 | Arrangement | Clips verschieben, kürzen, teilen, kopieren, Filterfahrten, Lautstärke-Verläufe, Loop, Marker, Videospur mit Vorschaubildern |
 | Session | 8 Szenen, Clips im Takt starten, Live-Aufnahme ins Arrangement, Mixer |
-| Echte Instrumente | 16 aufgenommene Instrumente (Flügel, Filz-Flügel, Streicher, Hörner, Harfe, Marimba …), 3 aufgenommene Kits, 3 Räume |
-| Synthesizer & Samples | 23 Synthesizer-Presets, 6 elektronische Drumkits, Sampler, 74 gemeinfreie Samples, eigener Sample-Ordner |
+| Groove | 16 große Schritte wie an einer Groovebox, Feinschliff je Schritt (Wirbel, Chance, Runde, Versatz), acht Griffe zum Halten, Szenen im Takt wechseln, Idee festhalten |
+| Synths | zwei analoge Pulte mit allen Reglern und Kabeln, siehe unten |
+| Echte Instrumente | 20 aufgenommene Instrumente (Flügel, Filz-Flügel, Streicher, Hörner, Harfe, Marimba …), 3 aufgenommene Kits, 3 Räume |
+| Synthesizer & Samples | 27 weitere Synthesizer-Klänge, 4 House-Kits, 6 elektronische Drumkits, Sampler, 74 gemeinfreie Samples, eigener Sample-Ordner |
 | Bearbeiten | Schritt-Raster für Drums, Noten-Editor mit Tonleiter-Hilfe, Audio mit Tempo- und Tonhöhen-Anpassung |
-| Werbung | Schnitterkennung, Tempovorschläge, Logo-Marke, automatische Absenkung unter Sprache, Spotlängen von 6 bis 90 Sekunden |
+| Werbung | Schnitterkennung, Tempovorschläge, Logo-Marke, automatische Absenkung unter Sprache, Spotlängen ab 6 Sekunden |
 | Export | EBU R128 (−23 LUFS), ATSC A/85 (−24), Web (−14, −16), True-Peak-Begrenzer, Video ohne Neukodierung des Bildes, Einzelspuren als ZIP, Rechtenachweis |
 
 Projekte werden im Browser automatisch gesichert und lassen sich als `.spotwerk`-Datei speichern. Das Video ist in der Datei nicht enthalten.
 
+## Die beiden Pulte
+
+Zwei Synthesizer, deren Schaltung Spotwerk in Echtzeit nachrechnet, ohne Samples:
+
+| Pult | Vorbild | Aufbau |
+| --- | --- | --- |
+| **Pult 26** | ARP 2600 | 3 Oszillatoren mit Sync, 24-dB-Filter in zwei Fassungen, Ringmodulator, Rauschen, Sample & Hold, Federhall, 33 Eingänge und 22 Ausgänge |
+| **Pult 20** | Korg MS-20 | 2 Oszillatoren, Hochpass und Tiefpass mit Eigenschwingung in zwei Fassungen, 2 Hüllkurven, Steckfeld mit Rückkopplung |
+
+- Ansicht **Synths** öffnen, Pult wählen, auf der Klaviatur oder mit A bis K spielen. 27 fertige Klänge zum Anfangen.
+- **Kabel:** von einem Ausgang auf einen Eingang ziehen oder beide nacheinander antippen. Ein Kabel ersetzt die Verbindung, die sonst schon verdrahtet ist. Antippen am Eingang zieht es heraus.
+- **Würfeln** variiert den Klang, **Klang zurücksetzen** holt ihn zurück. Jede Einstellung steckt im Projekt und klingt im Export genauso.
+- Beide sind wie die Vorbilder einstimmig. Für Akkorde mehrere Spuren nehmen.
+
+Die Pulte folgen dem Aufbau der Vorbilder. Mit echten Geräten verglichen wurden sie nicht. ARP und Korg haben mit Spotwerk nichts zu tun.
+
 ## Claude steuert Spotwerk (MCP)
 
-Spotwerk bringt einen MCP-Server mit. Claude kann damit Spots komponieren, Noten schreiben, Klänge tauschen, dein Video laden, den Mix messen und exportieren. Du siehst jeden Schritt live im Fenster und kannst ihn mit Strg+Z zurücknehmen.
+Spotwerk bringt einen MCP-Server mit. Claude kann damit Spots und House-Tracks komponieren, Noten und Muster schreiben, Klänge tauschen, die Pulte bis zum letzten Kabel einstellen, dein Video laden, den Mix messen und exportieren. Du siehst jeden Schritt live im Fenster und kannst ihn mit Strg+Z zurücknehmen.
 
 Einmal einrichten: `npm install && npm run build`. Dann je nach Programm:
 
@@ -82,14 +100,14 @@ Unter „Einstellungen“ den API-Schlüssel eintragen (oder `ELEVENLABS_API_KEY
 
 | Befehl | prüft |
 | --- | --- |
-| `npm test` | Signalverarbeitung, Generator, Dienste, Eingaben der Fernsteuerung |
+| `npm test` | Signalverarbeitung, die beiden Pulte (Stimmung, Kabel, Stabilität), Generator, Dienste, Eingaben der Fernsteuerung |
 | `npm run e2e` | bedient die App in Chromium und misst die Exporte mit ffmpeg nach (braucht ffmpeg, zip, Playwright) |
 | `npm run mcp:test` | steuert Spotwerk über MCP, vom leeren Projekt bis zum fertigen Video |
 | `node test/balance.mjs --mix` | Lautheit, Klangbalance und Knackser aller Stile |
 | `node test/klang.mjs` | Stimmung, Pegel und Einsatz jedes Instruments, Ton für Ton |
 | `node test/export-gleich.mjs` | derselbe Spot klingt bei jedem Export gleich |
 
-Noch nicht geprüft: ElevenLabs und Artlist mit echten Konten (nur gegen Nachbauten der Schnittstellen), MP4-Export mit H.264 und AAC (der Testbrowser kann nur WebM), Safari und Firefox.
+Noch nicht geprüft: ElevenLabs und Artlist mit echten Konten (nur gegen Nachbauten der Schnittstellen), MP4-Export mit H.264 und AAC (der Testbrowser kann nur WebM), Safari und Firefox. Wie etwas klingt, beurteilt kein Test, das entscheiden deine Ohren.
 
 ## Grenzen
 

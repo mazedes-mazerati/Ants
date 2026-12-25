@@ -50,6 +50,7 @@ export interface Track {
   macros: Record<string, number>; // 0..1, 0.5 = wie im Preset
   pads: Record<number, Id>; // eigene Samples auf Drum-Pads
   sample?: { asset: Id; root: number }; // Synth-Spur als Sampler
+  synth?: { p?: Record<string, number>; c?: [string, string][] }; // Pulte: eigene Reglerstellungen und Kabel über dem Klang
   fx: Fx; vol: number; pan: number; mute: boolean; solo: boolean; rev: number; dly: number; pump: number;
   slots: (Clip | null)[];
 }
@@ -176,6 +177,8 @@ export function newTrack(kind: Kind, over: Partial<Track> = {}): Track {
   };
 }
 
+/** Neuer Klang auf einer Spur. Eigene Einstellungen des alten Klangs gehen mit ihm. */
+export function setPreset(t: Track, id: string) { if (t.preset === id && !t.sample) return; t.preset = id; delete t.sample; delete t.synth; }
 export function newProject(over: Partial<Project> = {}): Project {
   return {
     version: 1, name: 'Neuer Spot', bpm: 120, swing: 0, root: 9, scale: 'minor', length: 30, tracks: [],

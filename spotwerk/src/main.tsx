@@ -17,6 +17,7 @@ import { Detail } from './ui/Detail';
 import { Groove } from './ui/Groove';
 import { Dialogs, applyTheme } from './ui/Dialogs';
 import { Session } from './ui/Session';
+import { Synth } from './ui/Synth';
 import { Top, saveProject } from './ui/Top';
 import { allOff, keyNote, keyOff } from './ui/keys';
 import { files } from './ui/kit';
@@ -35,7 +36,7 @@ function shortcuts(e: KeyboardEvent) {
   }
   if (e.code === 'Space') { if (el.matches?.('button, [role=button]')) el.blur(); return go(() => { if (!e.repeat) togglePlay(); }); }
   if (e.key === 'Home') return go(() => engine.seek(0));
-  if (e.key === 'Tab' && !e.shiftKey && (el === document.body || el.closest?.('.lanes, .grid-wrap, .groove'))) return go(() => show(({ arrange: 'session', session: 'groove', groove: 'arrange' } as const)[get().ui.view]));
+  if (e.key === 'Tab' && !e.shiftKey && (el === document.body || el.closest?.('.lanes, .grid-wrap, .groove, .pultview'))) return go(() => show(({ arrange: 'session', session: 'groove', groove: 'synth', synth: 'arrange' } as const)[get().ui.view]));
   if (e.key === 'Delete' || e.key === 'Backspace') return go(removeSelection);
   if (k === 'l') return go(() => edit((p) => { p.loop.on = !p.loop.on; }));
   const grip = gripOf(e.code); if (grip) return go(() => { if (!e.repeat) engine.hold(grip); });
@@ -54,7 +55,7 @@ function Empty() {
 }
 function App() {
   const view = useStore((s) => s.ui.view), show = useStore((s) => s.ui.showBrowser), none = useStore((s) => !s.project.tracks.length && !s.project.video);
-  return <><Top /><main className={show ? '' : 'nob'}>{show && <Browser />}<div className={`center ${view === 'groove' ? 'solo' : ''}`}>{view === 'arrange' ? <Arrange /> : view === 'session' ? <Session /> : <Groove />}{none && <Empty />}{view !== 'groove' && <Detail />}</div></main><Hint /><Dialogs /></>;
+  return <><Top /><main className={show && view !== 'synth' ? '' : 'nob'}>{show && view !== 'synth' && <Browser />}<div className={`center ${view === 'groove' || view === 'synth' ? 'solo' : ''}`}>{view === 'arrange' ? <Arrange /> : view === 'session' ? <Session /> : view === 'groove' ? <Groove /> : <Synth />}{none && view !== 'synth' && <Empty />}{(view === 'arrange' || view === 'session') && <Detail />}</div></main><Hint /><Dialogs /></>;
 }
 
 async function boot() {

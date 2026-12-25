@@ -3,7 +3,7 @@ import { COLORS, type Clip, MOVES, type Move, type MoveId, type Placement, type 
 import { PEAK_RATE, getBuffer, peaks } from '../audio/assets';
 import { engine } from '../audio/engine';
 import { addMarker, addTrack, createClip, dropFiles, duplicate, fitZoom, loadVideo, makeRoom, moveTrack, placeAudio, removeSelection, removeTrack, shifted, snapBeat, split, toSession } from '../actions';
-import { cloneClip } from '../model';
+import { cloneClip, setPreset } from '../model';
 import { busy, edit, get, project, select, ui, useStore } from '../store';
 import { onBeat } from '../tempofit';
 import { thumbsOf } from '../video';
@@ -110,7 +110,7 @@ export async function dropPayload(track: string | null, at: { beat: number } | {
   const d = payload; setPayload(null);
   if (!d) return;
   const t = project().tracks.find((x) => x.id === track);
-  if (d.type === 'patch') { if (t?.kind === 'synth') edit((p) => { const x = p.tracks.find((q) => q.id === t.id)!; x.preset = d.id; delete x.sample; }); else addTrack('synth', { preset: d.id }); }
+  if (d.type === 'patch') { if (t?.kind === 'synth') edit((p) => { const x = p.tracks.find((q) => q.id === t.id)!; setPreset(x, d.id); }); else addTrack('synth', { preset: d.id }); }
   else if (d.type === 'kit') { if (t?.kind === 'drums') edit((p) => { p.tracks.find((q) => q.id === t.id)!.preset = d.id; }); else addTrack('drums', { preset: d.id }); }
   else { const a = await busy('Sound wird geladen …', d.get); if (a) placeAudio(a, { track: t?.id, ...('beat' in at ? { beat: snapBeat(at.beat) } : { scene: at.scene }) }); }
 }

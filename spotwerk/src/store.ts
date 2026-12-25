@@ -6,7 +6,7 @@ import { blobs, dbGet, dbPrune, dbPut } from './audio/assets';
 
 export interface Sel { track: Id | null; slot: { track: Id; scene: number } | null; place: Id | null }
 export interface UI {
-  view: 'arrange' | 'session' | 'groove'; scene: number; link: boolean; browser: 'sounds' | 'ai' | 'artlist' | 'video'; detail: 'clip' | 'device'; sel: Sel;
+  view: 'arrange' | 'session' | 'groove' | 'synth'; scene: number; link: boolean; browser: 'sounds' | 'ai' | 'artlist' | 'video'; detail: 'clip' | 'device'; sel: Sel;
   dialog: null | 'wizard' | 'export' | 'settings' | 'help'; snap: number; zoom: number; follow: boolean; toast: { text: string; kind: 'info' | 'error' } | null; busy: string | null; showBrowser: boolean;
 }
 interface State { project: Project; ui: UI; canUndo: boolean; canRedo: boolean }

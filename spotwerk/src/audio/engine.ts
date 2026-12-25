@@ -1,6 +1,8 @@
 /** Live-Wiedergabe: Transport, Session-Clips, Aufnahme, Messung. */
 import { type Clip, MOVES, type MoveId, type Project, type Track, clamp, cloneClip, contentEnd, endBeat, uid } from '../model';
 import { edit, project, subscribe, toast } from '../store';
+import { loadAnalog } from './analog/node';
+import { ANALOG } from './analog/presets';
 import { getBuffer, loadAll, warped } from './assets';
 import { kWeighting } from './dsp';
 import { COMP_LATENCY, Rig } from './rig';
@@ -25,7 +27,7 @@ class Engine {
   init() {
     if (!this.ctx) {
       this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
-      this.rig = new Rig(this.ctx, true);
+      this.rig = new Rig(this.ctx, true); void loadAnalog(this.ctx).then((ok) => { if (ok) this.rig.sync(project()); });
       const c = this.ctx, lim = c.createDynamicsCompressor(), post = c.createGain();
       lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08; post.gain.value = 10 ** ((-0.6 * 2 * 0.95) / 20);
       this.rig.master.connect(lim).connect(post).connect(c.destination);
@@ -67,7 +69,7 @@ class Engine {
     if (this.playing) return;
     const p = project();
     if (Object.keys(p.assets).some((id) => p.assets[id].source !== 'video' && !getBuffer(id))) { const miss = await loadAll(p); if (miss.length) toast(`Datei fehlt: ${miss.join(', ')}`, 'error'); }
-    await loadInstruments(p);
+    await Promise.all([loadInstruments(p), p.tracks.some((t) => ANALOG[t.preset] && !t.sample) && loadAnalog(this.ctx).then((ok) => { if (ok) this.rig.sync(project()); else toast('Dieser Browser kann die Pulte nicht abspielen. Chrome, Edge, Firefox und Safari in aktueller Fassung können es.', 'error'); })]);
     if (this.playing) return;
     this.prepare(p);
     const end = Math.max(endBeat(p), contentEnd(p));
@@ -234,7 +236,7 @@ class Engine {
     this.noteOff(pitch);
     const strip = this.rig.strips.get(track.id);
     if (!strip) return;
-    const v = this.rig.hit(strip, track, pitch, vel, this.ctx.currentTime + 0.003, track.kind === 'drums' ? 1 : 12);
+    const v = this.rig.hit(strip, track, pitch, vel, this.ctx.currentTime + 0.003, track.kind === 'drums' ? 1 : 12, {}, true);
     let beat = -1;
     if (this.armed) for (const [clip, start] of [...track.slots.map((c) => [c, undefined] as const), ...project().arr.filter((a) => a.track === track.id).map((a) => [a.clip, a.start] as const)]) if (clip?.id === this.armed.clip) { const b = this.clipBeat(track.id, clip, start); if (b !== null) beat = b; }
     this.held.set(pitch, { v, beat, track: track.id });
@@ -274,6 +276,8 @@ class Engine {
     let x = 0; for (const v of b) x = Math.max(x, Math.abs(v));
     return x;
   }
+  /** Wellenform einer Spur für die Anzeige, 1024 Werte. */
+  wave(track: string) { const m = this.rig?.strips.get(track)?.meter, b = this.tmp.subarray(0, 1024); if (!m) return null; m.getFloatTimeDomainData(b); return b; }
   /** Momentane Lautheit (≈ 340 ms) in LUFS. */
   momentary() {
     if (!this.kL) return -Infinity;

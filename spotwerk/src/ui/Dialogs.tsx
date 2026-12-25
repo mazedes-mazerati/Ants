@@ -79,7 +79,7 @@ export function Settings() {
 }
 
 /* ---------- Hilfe ---------- */
-const KEYS: [string, string][] = [['Leertaste', 'Abspielen und anhalten'], ['Pos1', 'An den Anfang'], ['Tab', 'Arrangement und Session wechseln'], ['A bis K', 'Töne oder Drums spielen, Y und X wechseln die Oktave'], ['Strg Z', 'Rückgängig, mit Umschalt wiederholen'], ['Strg D', 'Clip verdoppeln'], ['Strg E', 'Clip an der Abspielposition teilen'], ['Entf', 'Clip löschen'], ['L', 'Loop ein und aus'], ['Strg S', 'Projekt sichern'], ['Strg Mausrad', 'Zoomen']];
+const KEYS: [string, string][] = [['Leertaste', 'Abspielen und anhalten'], ['Pos1', 'An den Anfang'], ['Tab', 'Ansicht wechseln: Arrangement, Session, Groove, Synths'], ['A bis K', 'Töne oder Drums spielen, Y und X wechseln die Oktave'], ['Strg Z', 'Rückgängig, mit Umschalt wiederholen'], ['Strg D', 'Clip verdoppeln'], ['Strg E', 'Clip an der Abspielposition teilen'], ['Entf', 'Clip löschen'], ['1 bis 8', 'Griffe halten: Filter, Echo, Wirbel und mehr'], ['L', 'Loop ein und aus'], ['Strg S', 'Projekt sichern'], ['Strg Mausrad', 'Zoomen']];
 const FREE: [string, string, string, string][] = [
   ['MusicRadar SampleRadar', 'https://www.musicradar.com/news/tech/free-music-samples-royalty-free-loops-hits-and-multis-to-download-sampleradar', 'Zehntausende Samples, darunter 808, 909 und House-Packs', 'Lizenzfrei nutzbar, Weitergabe der Dateien nicht erlaubt'],
   ['Samples From Mars', 'https://samplesfrommars.com/collections/free', 'Echte Drumcomputer, über analoges Studio-Equipment aufgenommen', 'Kostenlose Auswahl, Lizenz je Paket prüfen'],
