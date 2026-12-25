@@ -17,6 +17,7 @@ export interface Sampled {
   soft?: number; // Oktaven, um die leise Töne dumpfer werden
   swell?: number; // langer Ton wächst an (dB), damit gehaltene Akkorde atmen
   end?: boolean; // Aufnahme endet mit der Note (Rückwärts- und Schwell-Effekte)
+  glas?: boolean; // gehört zur Glasfamilie
   ring?: boolean; // klingt frei aus, egal wie kurz die Note ist
   range: [number, number];
 }
@@ -33,12 +34,20 @@ export const SAMPLED: Record<string, Sampled> = {
   'real-chimes': { name: 'Klangröhren', cat: 'Lead', hint: 'Handchimes: rund und gläsern, ideal fürs Logo', inst: 'chimes', gain: 7, dyn: 18, split: [], atk: 0, rel: 1.4, soft: 1, ring: true, range: [58, 96] },
   'real-glock': { name: 'Glockenspiel', cat: 'Lead', hint: 'Feines Funkeln ganz oben', inst: 'glock', gain: 4, dyn: 20, split: [0.45, 0.8], atk: 0, rel: 1, soft: 0.8, ring: true, range: [76, 103] },
   'cloud-silk': { name: 'Seide', cat: 'Fläche', hint: 'Klangwolke aus echten Streichern und Horn', inst: 'cloud-silk', gain: 7, dyn: 16, split: [], atk: 0.7, rel: 1.6, soft: 1.5, swell: 2, range: [40, 88] },
-  'cloud-glass': { name: 'Glas & Licht', cat: 'Fläche', hint: 'Klangwolke aus gestrichenem Vibraphon, Weingläsern und Chimes', inst: 'cloud-glass', gain: 6, dyn: 16, split: [], atk: 0.9, rel: 2.2, soft: 1.2, swell: 2, range: [52, 92] },
+  'cloud-glass': { name: 'Glas & Licht', cat: 'Fläche', hint: 'Klangwolke aus gestrichenem Vibraphon, Weingläsern und Chimes', inst: 'cloud-glass', glas: true, gain: 6, dyn: 16, split: [], atk: 0.9, rel: 2.2, soft: 1.2, swell: 2, range: [52, 92] },
   'cloud-haze': { name: 'Nebel', cat: 'Fläche', hint: 'Eingefrorener Flügelklang, warm und weit', inst: 'cloud-haze', gain: 7, dyn: 16, split: [], atk: 0.8, rel: 2, soft: 1.5, swell: 2, range: [36, 88] },
   'real-epiano': { name: 'FM-E-Piano', cat: 'Tasten', hint: 'Aufnahmen eines Yamaha TX81Z: das glasige E-Piano aus unzähligen Deep-House-Platten', inst: 'fmp', gain: 9, dyn: 20, split: [0.5, 0.8], atk: 0, rel: 0.4, soft: 1.2, range: [40, 88] },
   'real-orgel': { name: 'House-Orgel', cat: 'Tasten', hint: 'Echte Orgelpfeifen mit hölzernem Anschlag: kurze Akkorde und Riffs, die durchkommen', inst: 'orgel', gain: 8, dyn: 14, split: [], atk: 0, rel: 0.09, soft: 0.8, range: [41, 82] },
   'real-stab': { name: 'Akkord-Stab', cat: 'Tasten', hint: 'Ein ganzer Moll-Akkord auf jeder Taste, wie aus dem alten Sampler. Liebt Echo', inst: 'stab', gain: 9, dyn: 18, split: [0.62], atk: 0, rel: 0.16, soft: 1.6, range: [41, 72] },
   'real-kalimba': { name: 'Kalimba', cat: 'Lead', hint: 'Echte Kalimba aus Tansania: erdig, für Afro House und warme Spots', inst: 'kalimba', gain: 9, dyn: 18, split: [], atk: 0, rel: 0.8, soft: 1, ring: true, range: [54, 83] },
+  'real-glas': { name: 'Gläser', cat: 'Lead', hint: 'Echte Wassergläser, sanft bis kräftig angeschlagen: klar, hell, sofort als Glas zu erkennen', inst: 'glas', glas: true, gain: 8, dyn: 18, split: [0.45, 0.75], atk: 0, rel: 0.9, soft: 0.8, ring: true, range: [52, 96] },
+  'glas-kristall': { name: 'Kristallglas', cat: 'Lead', hint: 'Echter Anschlag, langer berechneter Ausklang mit leisem Schweben: fürs Logo und für einzelne, kostbare Töne', inst: 'kristall', glas: true, made: true, gain: 7, dyn: 18, split: [0.45, 0.75], atk: 0, rel: 1.6, soft: 0.8, ring: true, range: [50, 98] },
+  'real-glasharmonika': { name: 'Glasharmonika', cat: 'Fläche', hint: 'Echte Weingläser, mit nassem Finger gerieben: schwebend, fast wie eine Stimme', inst: 'harmonika', glas: true, gain: 7, dyn: 16, split: [], atk: 0.22, rel: 1.1, soft: 1, swell: 2, range: [51, 93] },
+  'real-glasschale': { name: 'Glasschale', cat: 'Tasten', hint: 'Echtes Glas, zwei Oktaven tiefer: wie eine große Schale, ruhig und tief', inst: 'schale', glas: true, gain: 6, dyn: 18, split: [0.6], atk: 0, rel: 1.8, soft: 0.8, ring: true, range: [36, 65] },
+  'glas-bass': { name: 'Glasbass', cat: 'Bass', hint: 'Runder Sinus mit gläsernem Anschlag: trägt, ohne den Glasklang zuzudecken', inst: 'glasbass', glas: true, made: true, gain: 9, dyn: 14, split: [0.65], atk: 0, rel: 0.12, soft: 0.6, range: [28, 53] },
+  'cloud-klar': { name: 'Klares Glas', cat: 'Fläche', hint: 'Fläche nur aus angeschlagenem und geriebenem Glas: Licht ohne Kitsch', inst: 'cloud-klar', glas: true, gain: 6, dyn: 16, split: [], atk: 0.8, rel: 2.2, soft: 1.2, swell: 2, range: [44, 92] },
+  'fx-glasregen': { name: 'Glasregen', cat: 'Effekt', hint: 'Hunderte kleine Glasschläge als Glitzern über Grundton, Quinte und None. Passt zu Dur und Moll', inst: 'glasregen', glas: true, gain: 4, dyn: 16, split: [], atk: 0.5, rel: 1.2, soft: 0.8, range: [48, 73] },
+  'fx-glassog': { name: 'Rückwärts-Glas', cat: 'Effekt', hint: 'Gläserner Sog, der genau am Notenende ankommt', inst: 'glassog', glas: true, gain: 7, dyn: 16, split: [], atk: 0.05, rel: 0.02, end: true, range: [48, 84] },
   'bass-rund': { name: 'Bass, rund', cat: 'Bass', hint: 'Weicher Analogbass mit gesättigtem Filter: Deep House, Soul', inst: 'bass-rund', made: true, gain: 9, dyn: 14, split: [0.7], atk: 0, rel: 0.07, soft: 0.8, range: [28, 52] },
   'bass-fett': { name: 'Bass, fett', cat: 'Bass', hint: 'Drei Schwingkreise durch ein altes Vierpolfilter: klassischer House', inst: 'bass-fett', made: true, gain: 9, dyn: 14, split: [0.7], atk: 0, rel: 0.06, soft: 0.8, range: [28, 52] },
   'bass-tech': { name: 'Bass, knackig', cat: 'Bass', hint: 'Kurz, dunkel, mit Biss: Tech House', inst: 'bass-tech', made: true, gain: 9, dyn: 14, split: [0.7], atk: 0, rel: 0.05, soft: 0.8, range: [28, 52] },
@@ -48,6 +57,7 @@ export const SAMPLED: Record<string, Sampled> = {
 };
 /** Aufgenommene Drumkits. Pads, die es nicht als Aufnahme gibt, kommen aus dem Ersatz-Kit. */
 export const SAMPLED_KITS: Record<string, { name: string; hint: string; inst: string; base: string; mixed?: boolean }> = {
+  'kit-glas': { name: 'Glas Kit', hint: 'Klirren, Ticken, Glitzern: jedes Pad aus echtem Glas, nur die Kick hat einen elektronischen Körper', inst: 'kit-glas', mixed: true, base: 'kit-house' },
   'kit-club': { name: 'Club Kit', hint: 'House, wie er im Club klingt: knackige Kick, echte Becken grob digitalisiert, dichter Clap', inst: 'kit-club', mixed: true, base: 'kit-house' },
   'kit-deep': { name: 'Deep Kit', hint: 'Rund und dunkel: weiche Kick, Fingerschnippen, warme Hi-Hats', inst: 'kit-deep', mixed: true, base: 'kit-house' },
   'kit-tech': { name: 'Tech Kit', hint: 'Kurz und hart, damit der Bass Platz hat', inst: 'kit-tech', mixed: true, base: 'kit-techno' },

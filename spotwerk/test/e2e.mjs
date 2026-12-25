@@ -128,6 +128,11 @@ const STUDIO = async ({ page, P, idle }) => {
   await page.getByRole('tab', { name: 'Sounds' }).click(); await page.getByLabel('Klang suchen').fill('loop'); const t0 = await P(() => spotwerk.project().tracks.length), row = page.locator('.item').first(); await row.hover(); await row.getByRole('button', { name: /einfügen/ }).click(); await idle();
   ok('CC0-Loop einfügen, passt sich dem Tempo an', await P((n) => spotwerk.project().tracks.length === n + 1 && spotwerk.project().arr.at(-1).clip.audio?.mode === 'stretch', t0));
 
+  // Glas: Gruppe finden, vorhören, auf eine Spur legen
+  await page.getByLabel('Klang suchen').fill('glas'); const glas = page.locator('.list').getByRole('heading', { name: 'Glas', exact: true }); await glas.waitFor(); const names = await glas.locator('xpath=following-sibling::ul[1]').locator('.item').count(); ok('Suche nach Glas zeigt alle Glasklänge und das Kit', names === 9 && (await page.locator('.item', { hasText: 'Glas Kit' }).count()) === 1, `${names} Klänge`);
+  await page.getByRole('button', { name: 'Glasharmonika anhören' }).click(); ok('Glasharmonika lässt sich vorhören', await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.includes('/instruments/harmonika/') && r.responseStatus === 200), null, { timeout: 8000 }).then(() => true, () => false));
+  for (const [n, id] of [['Kristallglas', 'glas-kristall'], ['Glas Kit', 'kit-glas']]) { const r = page.locator('.item', { hasText: n }).first(); await r.hover(); await r.getByRole('button', { name: /einfügen/ }).click(); await idle(); ok(`${n} liegt auf einer Spur`, await P((q) => spotwerk.project().tracks.some((t) => t.preset === q), id)); }
+
   // Session: Szene starten, aufnehmen
   await page.getByRole('radio', { name: 'Session' }).click(); await page.getByRole('button', { name: 'Szene Aufbau starten' }).click(); await page.waitForTimeout(700); ok('Szene startet', (await page.locator('.slot.now').count()) >= 2, `${await page.locator('.slot.now').count()} Clips laufen`);
   await page.screenshot({ path: `${out}session.png` });

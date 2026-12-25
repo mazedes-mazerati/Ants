@@ -22,7 +22,7 @@ const mark = (id: string) => { playingId = id; setPlaying(id); };
 function out() { engine.init(); engine.stopPreview(); const g = engine.ctx.createGain(); g.gain.value = 0.7; g.connect(engine.ctx.destination); return g; }
 async function hearPatch(id: string) {
   const s = SOUNDS[id], g = out(), [lo, hi] = s.range ?? [55, 72], mid = Math.round((lo + hi) / 2), wide = s.cat === 'Fläche' || s.cat === 'Streicher' && !/spic|pizz/.test(id);
-  const notes = s.once ? [[mid, 0, 1.6]] : wide ? [0, 7, 16].map((d) => [mid - 9 + d, 0, 2]) : [0, 7, 12, 16].map((d, i) => [(s.cat === 'Bass' ? lo + 5 : mid - 6) + d, i * 0.22, s.real ? 1.4 : 0.2]);
+  const notes = s.once ? [[mid, 0, 1.6]] : s.sampled && s.cat === 'Effekt' ? [[mid, 0, 3]] : wide ? [0, 7, 16].map((d) => [mid - 9 + d, 0, 2]) : [0, 7, 12, 16].map((d, i) => [(s.cat === 'Bass' ? lo + 5 : mid - 6) + d, i * 0.22, s.real || s.glas ? 1.4 : 0.2]);
   if (s.machine) {
     if (!(await loadAnalog(engine.ctx))) return void toast('Dieser Browser kann die Pulte nicht abspielen.', 'error');
     const u = new Unit(engine.ctx, g, { preset: id, macros: {} }, project().bpm), t = engine.ctx.currentTime + 0.03, solo = s.cat === 'Effekt' ? [[mid, 0, 0.5], [mid + 5, 0.6, 0.9]] : wide ? [[mid, 0, 1.8]] : notes;
@@ -73,7 +73,7 @@ function Sounds() {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), ok = (...x: string[]) => { const h = x.join(' ').toLowerCase(); return words.every((w) => h.includes(w)); }, show = (c: string) => cat === c || cat === 'Alle';
   const usePatch = (id: string) => { const t = trackById(project(), get().ui.sel.track); if (t?.kind === 'synth') edit((p) => { setPreset(trackById(p, t.id)!, id); }); else addTrack('synth', { preset: id }); };
   const useKit = (id: string) => { const t = trackById(project(), get().ui.sel.track); if (t?.kind === 'drums') edit((p) => { trackById(p, t.id)!.preset = id; }); else addTrack('drums', { preset: id }); };
-  const patches = Object.entries(SOUNDS).filter(([id, p]) => ok(p.name, p.cat, p.hint, p.real ? 'echt aufnahme' : 'synthesizer', p.machine ? groupOf(id) : '')), kits = Object.entries(DRUMKITS).filter(([, k]) => ok(k.name, k.hint, 'drumkit', k.real ? 'echt aufnahme' : 'elektronisch')), items = lib.filter((i) => ok(i.name, i.cat, ...i.tags)), own = (mine?.files ?? []).filter((f) => ok(f)).slice(0, 400);
+  const patches = Object.entries(SOUNDS).filter(([id, p]) => ok(p.name, p.cat, p.hint, p.real ? 'echt aufnahme' : p.sampled ? '' : 'synthesizer', p.glas ? 'glas' : '', p.machine ? groupOf(id) : '')), kits = Object.entries(DRUMKITS).filter(([, k]) => ok(k.name, k.hint, 'drumkit', k.real ? 'echt aufnahme' : 'elektronisch')), items = lib.filter((i) => ok(i.name, i.cat, ...i.tags)), own = (mine?.files ?? []).filter((f) => ok(f)).slice(0, 400);
   const cats = [...new Set(lib.map((i) => i.cat))];
   return (
     <>

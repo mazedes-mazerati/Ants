@@ -31,6 +31,7 @@ Zum Weiterentwickeln: `npm run dev`.
 | Groove | 16 große Schritte wie an einer Groovebox, Feinschliff je Schritt (Wirbel, Chance, Runde, Versatz), acht Griffe zum Halten, Szenen im Takt wechseln, Idee festhalten |
 | Synths | zwei analoge Pulte mit allen Reglern und Kabeln, siehe unten |
 | Echte Instrumente | 20 aufgenommene Instrumente (Flügel, Filz-Flügel, Streicher, Hörner, Harfe, Marimba …), 3 aufgenommene Kits, 3 Räume |
+| Glas | 8 weitere Klänge und ein Drumkit aus echtem Glas: angeschlagen, gerieben, tief wie eine Schale, als Fläche, Glitzern und Sog, siehe unten |
 | Synthesizer & Samples | 27 weitere Synthesizer-Klänge, 4 House-Kits, 6 elektronische Drumkits, Sampler, 74 gemeinfreie Samples, eigener Sample-Ordner |
 | Bearbeiten | Schritt-Raster für Drums, Noten-Editor mit Tonleiter-Hilfe, Audio mit Tempo- und Tonhöhen-Anpassung |
 | Werbung | Schnitterkennung, Tempovorschläge, Logo-Marke, automatische Absenkung unter Sprache, Spotlängen ab 6 Sekunden |
@@ -121,9 +122,27 @@ Noch nicht geprüft: ElevenLabs und Artlist mit echten Konten (nur gegen Nachbau
 2. **Kurzfassungen auf Knopfdruck:** aus dem 30-Sekünder automatisch 20, 15, 10 und 6 Sekunden, jeweils mit Logo-Akzent am Ende.
 3. **Desktop-App** mit direktem Dateizugriff und Plugin-Unterstützung.
 
+## Glas
+
+Im Klangbrowser ganz oben. Alles beruht auf echten Glasaufnahmen; wo gerechnet wird, steht es dabei.
+
+| Klang | Wofür | Woraus |
+| --- | --- | --- |
+| **Gläser** | Melodien, Muster | angeschlagene Wassergläser, drei Anschlagstärken, oben und unten umgestimmt |
+| **Kristallglas** | Logo, einzelne kostbare Töne | echter Anschlag; der lange Ausklang ist aus den gemessenen Teiltönen berechnet |
+| **Glasharmonika** | gehaltene Töne, Melodien | mit nassem Finger geriebene Weingläser |
+| **Glasschale** | ruhige, tiefe Töne | dieselben Gläser, rund zwei Oktaven tiefer |
+| **Glasbass** | Fundament | berechneter Bass mit echtem Glas als Anschlag |
+| **Klares Glas** | Fläche | angeschlagenes und geriebenes Glas, eingefroren |
+| **Glasregen** | Glitzern, Übergänge | hunderte einzelne Glasschläge |
+| **Rückwärts-Glas** | Sog in einen Schnitt | Kristallglas rückwärts, endet genau auf dem Notenende |
+| **Glas Kit** | Rhythmus | jedes Pad aus Glas, nur Kick und Schlag haben einen berechneten tiefen Körper |
+
+Die Fläche **Glas & Licht** (Vibraphon, Weingläser, Handchimes, Geigen) gehört ebenfalls dazu. Neu bauen: `python3 tools/glas.py <VCSL> <VSCO-2-CE> <freepats-glass>`.
+
 ## Lizenzen der mitgelieferten Klänge
 
 Alles ist CC0 und damit frei für kommerzielle Produktionen, ohne Nennung:
 
-- Aufgenommene Instrumente aus VCSL und VSCO 2 CE: [`public/instruments/LIZENZEN.md`](public/instruments/LIZENZEN.md)
+- Aufgenommene Instrumente aus VCSL, VSCO 2 CE und freepats/glass: [`public/instruments/LIZENZEN.md`](public/instruments/LIZENZEN.md)
 - Samples aus Sonic Pi: [`public/sounds/LIZENZEN.md`](public/sounds/LIZENZEN.md)
