@@ -13,7 +13,8 @@ function only(p: Project, id: string): Project {
 }
 export async function mixdown(p: Project, seconds: number, solo?: string): Promise<Float32Array<ArrayBuffer>[]> {
   if (solo) p = only(p, solo);
-  await Promise.all([loadAll(p), loadInstruments(p)]);
+  const [, gone] = await Promise.all([loadAll(p), loadInstruments(p)]);
+  if (gone.length) throw new Error(`Aufnahmen für ${gone.join(', ')} konnten nicht geladen werden. Läuft Spotwerk noch (npm start)? Danach bitte noch einmal exportieren.`);
   const lat = Math.round(2 * COMP_LATENCY * RATE), n = Math.round(seconds * RATE), ctx = new OfflineAudioContext(2, n + lat, RATE), rig = new Rig(ctx, false);
   rig.sync(p, solo); rig.master.connect(ctx.destination);
   // Abschnittsweise einplanen, damit nie der ganze Spot gleichzeitig im Audiograph hängt

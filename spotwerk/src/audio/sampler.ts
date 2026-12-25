@@ -4,7 +4,7 @@ import { type Project, type SpaceId, clamp } from '../model';
 import { decode } from './assets';
 import type { VoiceHandle } from './synth';
 
-interface Zone { p: number; v: number; r?: number; f: string; d: number; t?: number; g?: number; a?: number; b?: number; n?: number; e?: number }
+export interface Zone { p: number; v: number; r?: number; f: string; d: number; t?: number; g?: number; a?: number; b?: number; n?: number; e?: number }
 interface Index { inst: Record<string, Zone[]>; raum: Record<string, { f: string; g: number; d: number }> }
 
 export interface Sampled {
@@ -71,14 +71,15 @@ export function chooseZone(zones: Zone[], pitch: number, layer: number, turn: nu
 }
 
 const need = (inst: string, pitch: number, layer: number) => [0, 1, 2].map((k) => chooseZone(index.inst[inst] ?? [], pitch, layer, k)).filter((z): z is Zone => !!z).map((z) => `${inst}/${z.f}`);
-/** Lädt alle Aufnahmen, die das Projekt spielt. */
-export async function loadInstruments(p: Project): Promise<void> {
+/** Lädt alle Aufnahmen, die das Projekt spielt. Meldet die Instrumente, die auch im zweiten Anlauf nicht zu laden waren. */
+export async function loadInstruments(p: Project): Promise<string[]> {
   await ready;
-  const want = new Set<string>();
+  const want = new Set<string>(), gone = new Set<string>();
   for (const t of p.tracks) {
     const clips = [...p.arr.filter((a) => a.track === t.id).map((a) => a.clip), ...t.slots], s = SAMPLED[t.preset], k = SAMPLED_KITS[t.preset];
     if (t.kind === 'audio' || t.sample || (!s && !k)) continue;
     const seen = new Set<string>();
+    if (!index.inst[(k ?? s).inst]) { if (clips.some((c) => c?.notes?.length)) gone.add(t.name); continue; }
     for (const c of clips) for (const n of c?.notes ?? []) {
       const l = k ? (n.v >= 0.6 ? 1 : 0) : layerOf(s.split, n.v), key = `${n.p}|${l}`;
       if (seen.has(key)) continue;
@@ -88,6 +89,10 @@ export async function loadInstruments(p: Project): Promise<void> {
   const sp = index.raum[p.master.space ?? 'saal'];
   if (sp) want.add(`raum/${sp.f}`);
   await Promise.all([...want].map(fetchZone));
+  const miss = [...want].filter((x) => !bufs.has(x));
+  await Promise.all(miss.map(fetchZone));
+  for (const x of miss) if (!bufs.has(x)) { const dir = x.split('/')[0]; gone.add(dir === 'raum' ? 'Raumklang' : (p.tracks.find((t) => (SAMPLED[t.preset] ?? SAMPLED_KITS[t.preset])?.inst === dir)?.name ?? dir)); }
+  return [...gone];
 }
 /** Lädt ein Instrument zum Spielen: erst die mittlere Schicht, dann den Rest. */
 export async function warmUp(preset: string): Promise<void> {

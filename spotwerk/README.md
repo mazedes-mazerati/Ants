@@ -18,7 +18,7 @@ Zum Weiterentwickeln: `npm run dev`.
 ## In vier Schritten zum Spot
 
 1. Werbeclip ins Fenster ziehen. Harte Schnitte werden erkannt, die Spotlänge passt sich an.
-2. **Spot-Assistent** öffnen, Stil und Energie wählen. Es entsteht ein komplettes Arrangement aus Drums, Percussion, Bass, Akkorden, Fläche, Melodie und Übergängen. Jede Note ist bearbeitbar.
+2. **Spot-Assistent** öffnen, Stil und Energie wählen. Es entsteht ein komplettes Arrangement, jede Note ist bearbeitbar. Für hochwertige Marken gibt es drei durchkomponierte Stile: **Signature** (Filz-Klavier, Streicher), **Keynote** (Marimba, Pizzicato, tiefe Kick) und **Couture** (tiefe Streicher, Sub, Uhrwerk).
 3. Klänge tauschen, Noten ändern, Sprecher und Effekte dazulegen. Die Zeile ganz unten erklärt immer das Element unter der Maus.
 4. **Export**: fertiges Video, WAV, Einzelspuren oder Rechtenachweis.
 
@@ -28,16 +28,46 @@ Zum Weiterentwickeln: `npm run dev`.
 | --- | --- |
 | Arrangement | Clips verschieben, kürzen, teilen, kopieren, Filterfahrten, Lautstärke-Verläufe, Loop, Marker, Videospur mit Vorschaubildern |
 | Session | 8 Szenen, Clips im Takt starten, Live-Aufnahme ins Arrangement, Mixer |
-| Klänge | 23 Synthesizer-Presets, 6 Drumkits, Sampler, 74 gemeinfreie Samples, eigener Sample-Ordner |
+| Echte Instrumente | 16 aufgenommene Instrumente (Flügel, Filz-Flügel, Streicher, Hörner, Harfe, Marimba …), 3 aufgenommene Kits, 3 Räume |
+| Synthesizer & Samples | 23 Synthesizer-Presets, 6 elektronische Drumkits, Sampler, 74 gemeinfreie Samples, eigener Sample-Ordner |
 | Bearbeiten | Schritt-Raster für Drums, Noten-Editor mit Tonleiter-Hilfe, Audio mit Tempo- und Tonhöhen-Anpassung |
 | Werbung | Schnitterkennung, Tempovorschläge, Logo-Marke, automatische Absenkung unter Sprache, Spotlängen von 6 bis 90 Sekunden |
 | Export | EBU R128 (−23 LUFS), ATSC A/85 (−24), Web (−14, −16), True-Peak-Begrenzer, Video ohne Neukodierung des Bildes, Einzelspuren als ZIP, Rechtenachweis |
 
 Projekte werden im Browser automatisch gesichert und lassen sich als `.spotwerk`-Datei speichern. Das Video ist in der Datei nicht enthalten.
 
+## Claude steuert Spotwerk (MCP)
+
+Spotwerk bringt einen MCP-Server mit. Claude kann damit Spots komponieren, Noten schreiben, Klänge tauschen, dein Video laden, den Mix messen und exportieren. Du siehst jeden Schritt live im Fenster und kannst ihn mit Strg+Z zurücknehmen.
+
+Einmal einrichten: `npm install && npm run build`. Dann je nach Programm:
+
+- **Claude Code im Projektordner:** Ordner `Ants` öffnen und `claude` starten. Die Datei `.mcp.json` ist schon da, du musst den Server nur einmal erlauben.
+- **Claude Code überall:** `claude mcp add --scope user spotwerk -- node /voller/pfad/Ants/spotwerk/server/mcp.mjs`
+- **Claude Desktop:** Einstellungen, Entwickler, Konfiguration bearbeiten:
+
+```json
+{
+  "mcpServers": {
+    "spotwerk": { "command": "node", "args": ["/voller/pfad/Ants/spotwerk/server/mcp.mjs"] }
+  }
+}
+```
+
+Danach reicht ein Satz wie: „Bau mir einen 30-Sekünder im Stil Signature zu `/Users/ich/spot.mp4`, Klavier etwas dunkler, und exportiere für Web.“ Claude startet Spotwerk selbst und öffnet das Fenster. Exporte liegen in `spotwerk/exports`.
+
+| Einstellung | Wirkung |
+| --- | --- |
+| `SPOTWERK_FENSTER=unsichtbar` | arbeitet ohne sichtbares Fenster |
+| `SPOTWERK_CHROME=/pfad` | welcher Chrome dafür benutzt wird |
+| `SPOTWERK_EXPORTS=/pfad` | anderer Ordner für Exporte |
+| `PORT=4500` | anderer Port |
+
+Der Server ist nur auf deinem Rechner erreichbar. API-Schlüssel gibt er nie an Claude weiter. Claude kann mit `ki_erzeugen` aber Guthaben deines ElevenLabs-Kontos verbrauchen.
+
 ## ElevenLabs
 
-Unter „Einstellungen“ den API-Schlüssel eintragen (oder `ELEVENLABS_API_KEY` in `.env`, Vorlage: `.env.example`). Er liegt nur in `.spotwerk/config.json` auf deinem Rechner und wird nie an den Browser zurückgegeben. Danach gehen Musik, Effekte, Sprecher, Musik passend zum Video und das Zerlegen fertiger Titel in Einzelspuren.
+Unter „Einstellungen“ den API-Schlüssel eintragen (oder `ELEVENLABS_API_KEY` in `.env`, Vorlage: `.env.example`). Er liegt nur in `.spotwerk/config.json` auf deinem Rechner und wird nie an den Browser zurückgegeben. Danach gehen Musik, einzelne Bausteine passend zu Tonart und Tempo (z. B. ein Cello-Solo über deinem Arrangement), Effekte, Sprecher, Musik passend zum Video und das Zerlegen fertiger Titel in Einzelspuren.
 
 **Lizenz:** Musik aus den Selbstbedienungs-Tarifen darf laut [ElevenLabs Music Terms](https://elevenlabs.io/music-terms) nicht in Film, TV, Radio und Studio-Games laufen. Dafür braucht es einen Enterprise-Vertrag. Spotwerk warnt beim TV-Export.
 
@@ -50,7 +80,14 @@ Unter „Einstellungen“ den API-Schlüssel eintragen (oder `ELEVENLABS_API_KEY
 
 ## Stand der Prüfung
 
-`npm test` prüft Signalverarbeitung, Generator und Dienste. `npm run e2e` bedient die App in Chromium und misst die exportierten Dateien mit ffmpeg nach (braucht ffmpeg, zip und Playwright). `node test/balance.mjs --mix` misst die Klangbalance aller Stile.
+| Befehl | prüft |
+| --- | --- |
+| `npm test` | Signalverarbeitung, Generator, Dienste, Eingaben der Fernsteuerung |
+| `npm run e2e` | bedient die App in Chromium und misst die Exporte mit ffmpeg nach (braucht ffmpeg, zip, Playwright) |
+| `npm run mcp:test` | steuert Spotwerk über MCP, vom leeren Projekt bis zum fertigen Video |
+| `node test/balance.mjs --mix` | Lautheit, Klangbalance und Knackser aller Stile |
+| `node test/klang.mjs` | Stimmung, Pegel und Einsatz jedes Instruments, Ton für Ton |
+| `node test/export-gleich.mjs` | derselbe Spot klingt bei jedem Export gleich |
 
 Noch nicht geprüft: ElevenLabs und Artlist mit echten Konten (nur gegen Nachbauten der Schnittstellen), MP4-Export mit H.264 und AAC (der Testbrowser kann nur WebM), Safari und Firefox.
 
@@ -64,9 +101,11 @@ Noch nicht geprüft: ElevenLabs und Artlist mit echten Konten (nur gegen Nachbau
 
 1. **ACE-Step auf dem eigenen PC:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5) (MIT-Lizenz) bringt einen lokalen API-Server mit (`uv run acestep-api`, Port 8001). Er passt als weiterer Anbieter in `server/api.mjs`, neben ElevenLabs.
 2. **Kurzfassungen auf Knopfdruck:** aus dem 30-Sekünder automatisch 20, 15, 10 und 6 Sekunden, jeweils mit Logo-Akzent am Ende.
-3. **Claude als Co-Produzent:** Spotwerk als MCP-Server, damit sich ein Spot im Gespräch umbauen lässt („Refrain später, Bass wärmer“).
-4. **Desktop-App** mit direktem Dateizugriff und Plugin-Unterstützung.
+3. **Desktop-App** mit direktem Dateizugriff und Plugin-Unterstützung.
 
 ## Lizenzen der mitgelieferten Klänge
 
-Alle Samples in `public/sounds` stammen aus Sonic Pi und sind CC0. Herkunft je Datei: [`public/sounds/LIZENZEN.md`](public/sounds/LIZENZEN.md).
+Alles ist CC0 und damit frei für kommerzielle Produktionen, ohne Nennung:
+
+- Aufgenommene Instrumente aus VCSL und VSCO 2 CE: [`public/instruments/LIZENZEN.md`](public/instruments/LIZENZEN.md)
+- Samples aus Sonic Pi: [`public/sounds/LIZENZEN.md`](public/sounds/LIZENZEN.md)
