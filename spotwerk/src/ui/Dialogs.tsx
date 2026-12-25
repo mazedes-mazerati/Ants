@@ -81,7 +81,7 @@ export function Settings() {
 const KEYS: [string, string][] = [['Leertaste', 'Abspielen und anhalten'], ['Pos1', 'An den Anfang'], ['Tab', 'Arrangement und Session wechseln'], ['A bis K', 'Töne oder Drums spielen, Y und X wechseln die Oktave'], ['Strg Z', 'Rückgängig, mit Umschalt wiederholen'], ['Strg D', 'Clip verdoppeln'], ['Strg E', 'Clip an der Abspielposition teilen'], ['Entf', 'Clip löschen'], ['L', 'Loop ein und aus'], ['Strg S', 'Projekt sichern'], ['Strg Mausrad', 'Zoomen']];
 const FREE: [string, string, string, string][] = [
   ['MusicRadar SampleRadar', 'https://www.musicradar.com/news/tech/free-music-samples-royalty-free-loops-hits-and-multis-to-download-sampleradar', 'Zehntausende Samples, darunter 808, 909 und House-Packs', 'Lizenzfrei nutzbar, Weitergabe der Dateien nicht erlaubt'],
-  ['Samples From Mars', 'https://samplesfrommars.com/collections/free', 'Echte Drumcomputer, über analoges Studio-Equipment aufgenommen', 'Kostenlose Auswahl mit Newsletter-Anmeldung, Lizenz liegt bei'],
+  ['Samples From Mars', 'https://samplesfrommars.com/collections/free', 'Echte Drumcomputer, über analoges Studio-Equipment aufgenommen', 'Kostenlose Auswahl, Lizenz je Paket prüfen'],
   ['VCSL', 'https://github.com/sgossner/VCSL', 'Orchester-Instrumente und Percussion', 'CC0, gemeinfrei'],
   ['Sonic Pi Samples', 'https://github.com/sonic-pi-net/sonic-pi/blob/dev/etc/samples/README.md', '74 davon sind in Spotwerk schon eingebaut', 'CC0, gemeinfrei'],
 ];
