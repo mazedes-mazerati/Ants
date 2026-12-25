@@ -4,7 +4,7 @@ Alles in diesem Ordner ist aus gemeinfreien Aufnahmen gebaut (CC0 1.0). Du darfs
 
 | Ordner | Quelle | Lizenz |
 | --- | --- | --- |
-| piano, felt, harp, vibes, marimba, chimes, glock, reverse, swell, fmp, orgel, kalimba, kit-* | [Versilian Community Sample Library](https://github.com/sgossner/VCSL), Stand `c1ea7bc` | CC0 1.0 |
+| piano, felt, harp, vibes, marimba, chimes, glock, reverse, swell, fmp, orgel, kalimba, stab, kit-* | [Versilian Community Sample Library](https://github.com/sgossner/VCSL), Stand `c1ea7bc` | CC0 1.0 |
 | strings, spic, pizz, horns | [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), Stand `4403009` | CC0 1.0 |
 | cloud-* | aus beiden Bibliotheken | CC0 1.0 |
 | bass-rund, bass-fett, bass-tech, vinyl, die Kicks der House-Kits, raum | selbst berechnet | CC0 1.0 |
