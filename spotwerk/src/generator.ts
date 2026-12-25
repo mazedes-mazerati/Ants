@@ -1,10 +1,11 @@
 /** Spot-Assistent: baut aus Stil, Länge und Schnitten ein komplett editierbares Arrangement. Läuft lokal, ohne KI. */
 import { type Clip, type Marker, type Note, type Placement, type Project, SCALES, SCENES, type ScaleId, type SpaceId, type Track, clamp, newTrack, rng, uid } from './model';
+import { type HouseId, clubLayout, composeHouse } from './house';
 import { type Sec, compose } from './premium';
 import { fitTempo, TOLERANCE } from './tempofit';
 
 type Role = 'drums' | 'perc' | 'bass' | 'chords' | 'pad' | 'lead' | 'fx';
-const SEC_NAME: Record<Sec, string> = { intro: 'Intro', build: 'Aufbau', peak: 'Höhepunkt', break: 'Atempause', logo: 'Logo' };
+const SEC_NAME: Record<Sec, string> = { intro: 'Intro', groove: 'Groove', build: 'Aufbau', peak: 'Höhepunkt', break: 'Atempause', outro: 'Outro', logo: 'Logo' };
 const ROLE_NAME: Record<Role, string> = { drums: 'Drums', perc: 'Percussion', bass: 'Bass', chords: 'Akkorde', pad: 'Fläche', lead: 'Melodie', fx: 'Übergänge' };
 
 interface Style {
@@ -13,6 +14,7 @@ interface Style {
   drums: Record<'intro' | 'build' | 'peak' | 'break', Record<number, string>>;
   perc: Record<number, string>; bassPat: string[]; chordPat: string[]; bassOct?: number;
   mix: Partial<Record<Role, Partial<Track>>>; arp?: boolean; motif?: string[]; roll?: boolean; braam?: boolean;
+  house?: boolean; // komponiert in house.ts, auch als ganzer Track
   premium?: boolean; space?: SpaceId; tone?: number; // premium: durchkomponiert in premium.ts, mit echten Instrumenten
 }
 const composed = { premium: true, kit: '', bass: '', chords: '', pad: '', lead: '', drums: { intro: {}, build: {}, peak: {}, break: {} }, perc: {}, bassPat: [], chordPat: [], progs: [], ext: 3, mix: {} };
@@ -22,11 +24,10 @@ export const STYLES: Style[] = [
   { ...composed, id: 'signature', name: 'Signature', hint: 'Filz-Klavier, echte Streicher, viel Gefühl', good: 'Markenfilm, Schmuck, Uhren, Immobilien', bpm: [68, 88], swing: 0, scales: ['major', 'major', 'dorian', 'minor'], space: 'saal', tone: 0.6 },
   { ...composed, id: 'keynote', name: 'Keynote', hint: 'Präzise, hell, modern: Marimba, Pizzicato, tiefe Kick', good: 'Produktfilm, Technik, App, Launch', bpm: [102, 118], swing: 0, scales: ['major', 'mixolydian'], space: 'studio', tone: 0.35 },
   { ...composed, id: 'couture', name: 'Couture', hint: 'Dunkel und sinnlich: tiefe Streicher, Sub, Uhrwerk', good: 'Parfum, Mode, Luxusauto', bpm: [84, 100], swing: 0.1, scales: ['minor', 'dorian', 'minor'], space: 'saal', tone: 0.35 },
-  { id: 'house', name: 'House', hint: 'Warm, tanzbar, stilvoll', good: 'Mode, Lifestyle, Gastronomie', bpm: [118, 126], swing: 0.3, scales: ['minor', 'dorian'], progs: [[0, 5, 2, 6], [0, 3, 5, 4], [0, 2, 3, 6], [5, 6, 0, 0]], space: 'studio', ext: 5,
-    kit: 'kit-house', bass: 'bass-house', chords: 'real-piano', pad: 'pad-warm', lead: 'lead-pluck',
-    drums: { intro: { 36: F4, 42: '..o...o...o...o.' }, build: { 36: F4, 39: CL, 42: 'o.x.o.x.o.x.o.x.' }, peak: { 36: F4, 39: CL, 46: OH, 42: 'x.ox.xoxx.ox.xox' }, break: { 39: CL, 42: '..o...o...o...o.' } },
-    perc: { 70: 'x.oxx.oxx.oxx.ox', 37: '...o..x....o..x.', 56: '......x...o.....' }, bassPat: ['..x...x...x..xo.', 'x..x..x...x..x..', '..x..xx...x..xx.'], chordPat: ['x..x..x...x.x...', 'x.....x..x......', '..x..x....x..x..'],
-    mix: { chords: { rev: 0.3, dly: 0.15, pump: 0.35 }, pad: { pump: 0.6, rev: 0.35 }, lead: { rev: 0.3, dly: 0.4 }, bass: { pump: 0.45 } } },
+  { ...composed, premium: false, house: true, id: 'house', name: 'House', hint: 'Klavier-Akkorde, Orgel, federnder Bass', good: 'Mode, Lifestyle, Gastronomie, Club', bpm: [121, 127], swing: 0, scales: ['minor', 'dorian', 'minor'], space: 'studio', tone: 0.15 },
+  { ...composed, premium: false, house: true, id: 'deephouse', name: 'Deep House', hint: 'FM-E-Piano, runder Bass, viel Luft und Echo', good: 'Hotel, Beauty, Abendstimmung, Bar', bpm: [118, 123], swing: 0, scales: ['minor', 'dorian'], space: 'studio', tone: 0.1 },
+  { ...composed, premium: false, house: true, id: 'techhouse', name: 'Tech House', hint: 'Trocken und druckvoll, der Bass ist der Star', good: 'Sneaker, Technik, Auto, Club', bpm: [124, 129], swing: 0, scales: ['minor', 'phrygian', 'minor'], space: 'studio', tone: 0.15 },
+  { ...composed, premium: false, house: true, id: 'afrohouse', name: 'Afro House', hint: 'Echte Trommeln, Kalimba, Marimba, warm', good: 'Reise, Natur, Mode, Sonnenuntergang', bpm: [118, 122], swing: 0, scales: ['minor', 'dorian'], space: 'saal', tone: 0.15 },
   { id: 'techno', name: 'Techno', hint: 'Treibend, dunkel, präzise', good: 'Auto, Technik, Gaming', bpm: [126, 136], swing: 0, scales: ['minor', 'phrygian'], progs: [[0, 0, 0, 1], [0, 0, 5, 0], [0, 0, 0, 0]], space: 'studio', ext: 4,
     kit: 'kit-techno', bass: 'bass-rumble', chords: 'keys-stab', pad: 'pad-warm', lead: 'bass-acid', bassOct: 0,
     drums: { intro: { 36: F4 }, build: { 36: F4, 42: 'x.xox.xox.xox.xo', 46: OH }, peak: { 36: F4, 39: CL, 46: OH, 42: 'xoxxxoxxxoxxxoxx', 51: 'x.x.x.x.x.x.x.x.' }, break: { 42: 'o.o.o.o.o.o.o.o.' } },
@@ -62,7 +63,6 @@ export const STYLES: Style[] = [
 /** Grundpegel in dB je Rolle; je Stil feinjustiert (gemessen mit test/balance.mjs). */
 const LEVEL: Record<Role, number> = { drums: -5, perc: -7, bass: -6, chords: -7, pad: -11, lead: -8, fx: -10 };
 const TRIM: Record<string, Partial<Record<Role, number>>> = {
-  house: { chords: -0.5, perc: 2 },
   techno: { lead: -4, chords: 1, perc: 2, pad: 1 },
   energy: { chords: 3.5, bass: -1.5, lead: 2, perc: 1, pad: 3.5 },
   upbeat: { perc: 0.5, chords: -1.5, pad: 3.5, drums: -2, lead: 2.5 },
@@ -72,7 +72,7 @@ const TRIM: Record<string, Partial<Record<Role, number>>> = {
 };
 
 export interface SpotOptions { style: string; length: number; seed: number; energy: number; cuts?: number[]; logoAt?: number; bpm?: number; root?: number; scale?: ScaleId }
-export interface Spot extends Pick<Project, 'bpm' | 'swing' | 'root' | 'scale' | 'length' | 'tracks' | 'scenes' | 'arr' | 'style' | 'seed'> { space?: SpaceId; sections: { sec: Sec; name: string; start: number; len: number }[]; hits: number; cuts: number }
+export interface Spot extends Pick<Project, 'bpm' | 'swing' | 'groove' | 'moves' | 'root' | 'scale' | 'length' | 'tracks' | 'scenes' | 'arr' | 'style' | 'seed'> { space?: SpaceId; sections: { sec: Sec; name: string; start: number; len: number }[]; hits: number; cuts: number }
 
 /** Tempo, bei dem der Spot auf einem vollen Takt endet; mit Schnitten zusätzlich passend zum Bild. */
 export function chooseTempo(length: number, [lo, hi]: [number, number], energy: number, cuts: number[] = []): number {
@@ -115,10 +115,11 @@ export function generateSpot(o: SpotOptions): Spot {
   const bpm = o.bpm ?? chooseTempo(o.length, st.bpm, o.energy, o.cuts), spb = 60 / bpm, T = o.length / spb;
   const root = o.root ?? pick([9, 0, 2, 4, 5, 7, 11]), scale = o.scale ?? pick(st.scales), steps = SCALES[scale].steps;
   const logoBeat = o.logoAt !== undefined && o.logoAt > 1 && o.logoAt < o.length - 0.4 ? Math.round(o.logoAt / spb) : undefined;
-  const secs = layout(T / 4, o.length, spb, o.cuts ?? [], logoBeat);
+  const club = !!st.house && o.length >= 120 && o.logoAt === undefined, secs = club ? clubLayout(T / 4) : layout(T / 4, o.length, spb, o.cuts ?? [], logoBeat);
 
-  const cuts = (o.cuts ?? []).filter((c) => c > 0.2 && c < o.length - 0.05), sceneOf: Sec[] = ['intro', 'build', 'peak', 'break', 'logo'];
-  const done = (tracks: Track[], arr: Placement[]): Spot => ({ bpm, swing: st.swing, root, scale, length: o.length, tracks, scenes: Array.from({ length: SCENES }, (_, i) => (sceneOf[i] ? SEC_NAME[sceneOf[i]] : `Szene ${i + 1}`)), arr, style: st.id, seed: o.seed, space: st.space, sections: secs.map((s) => ({ ...s, name: SEC_NAME[s.sec] })), hits: cuts.filter((c) => Math.abs(c - Math.round(c / spb) * spb) <= TOLERANCE).length, cuts: cuts.length });
+  const cuts = (o.cuts ?? []).filter((c) => c > 0.2 && c < o.length - 0.05), sceneOf: Sec[] = st.house ? ['intro', 'groove', 'build', 'peak', 'break', 'outro', 'logo'] : ['intro', 'build', 'peak', 'break', 'logo'];
+  const done = (tracks: Track[], arr: Placement[], x: Partial<Spot> = {}): Spot => ({ bpm, swing: st.swing, groove: 'swing', moves: [], root, scale, length: o.length, tracks, scenes: Array.from({ length: SCENES }, (_, i) => (sceneOf[i] ? SEC_NAME[sceneOf[i]] : `Szene ${i + 1}`)), arr, style: st.id, seed: o.seed, space: st.space, sections: secs.map((s) => ({ ...s, name: SEC_NAME[s.sec] })), hits: cuts.filter((c) => Math.abs(c - Math.round(c / spb) * spb) <= TOLERANCE).length, cuts: cuts.length, ...x });
+  if (st.house) { const { tracks, arr, ...x } = composeHouse({ id: st.id as HouseId, secs, root, scale, energy: o.energy, r }); return done(tracks, arr, x); }
   if (st.premium) { const { tracks, arr } = compose({ id: st.id, secs, root, scale, energy: o.energy, r }); return done(tracks, arr); }
 
   const deg = (d: number, oct: number) => root + steps[((d % 7) + 7) % 7] + 12 * (Math.floor(d / 7) + oct);
@@ -218,7 +219,7 @@ export function generateSpot(o: SpotOptions): Spot {
       put('lead', sec, start, len, mkClip('lead', sec, st.id === 'techno' ? bell.map((n) => ({ ...n, p: n.p - 12 })) : bell, Math.ceil(len), false, 'Klang-Logo'));
       return;
     }
-    const fill = next === 'peak' || (next === 'logo' && len >= 8) ? 4 : 0, base = st.drums[sec], ramped = sec === 'intro' || sec === 'build';
+    const fill = next === 'peak' || (next === 'logo' && len >= 8) ? 4 : 0, base = st.drums[sec as 'intro' | 'build' | 'peak' | 'break'], ramped = sec === 'intro' || sec === 'build';
     if (Object.keys(base).length) {
       const dc = once(`d${sec}`, () => mkClip('drums', sec, drumClip(base, 2), 8));
       put('drums', sec, start, len - fill, dc);

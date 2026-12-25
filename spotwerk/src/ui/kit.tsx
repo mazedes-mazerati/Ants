@@ -39,8 +39,8 @@ export function Knob({ label, value, min = 0, max = 1, def = min, step = 0.01, f
       <svg viewBox="0 0 40 40" width={size} height={size} role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={+value.toFixed(2)} aria-valuetext={text}
         onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as SVGElement).focus(); const s = value; drag(e, (dx, dy, ev) => set(s + (((dx - dy) / (ev.shiftKey ? 600 : 150)) * (max - min))), undefined, 1); }}
         onDoubleClick={() => onChange(def)}
-        onKeyDown={(e) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); set(value + (d * (max - min)) / 40); } }}>
-        <path className="k-bg" d={arc(0, 1)} />{Math.abs(x - zero) > 0.004 && <path className="k-fg" d={arc(zero, x)} />}<line className="k-pt" x1={20 + (px - 20) * 0.35} y1={20 + (py - 20) * 0.35} x2={20 + (px - 20) * 0.78} y2={20 + (py - 20) * 0.78} />
+        onKeyDown={(e) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); set(value + d * Math.max(step, (max - min) / 40)); } }}>
+        <circle className="k-bd" cx="20" cy="20" r="11" /><path className="k-bg" d={arc(0, 1)} />{Math.abs(x - zero) > 0.004 && <path className="k-fg" d={arc(zero, x)} />}<line className="k-pt" x1={20 + (px - 20) * 0.35} y1={20 + (py - 20) * 0.35} x2={20 + (px - 20) * 0.78} y2={20 + (py - 20) * 0.78} />
       </svg>
       <b>{label}</b><i>{text}</i>
     </div>

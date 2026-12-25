@@ -1,5 +1,5 @@
 import { type PointerEvent as RPE, memo, useEffect, useRef } from 'react';
-import { COLORS, type Clip, type Placement, type Project, type Track, clamp, contentEnd, dbToGain, endBeat, uid } from '../model';
+import { COLORS, type Clip, MOVES, type Move, type MoveId, type Placement, type Project, type Track, clamp, contentEnd, dbToGain, endBeat, uid } from '../model';
 import { PEAK_RATE, getBuffer, peaks } from '../audio/assets';
 import { engine } from '../audio/engine';
 import { addMarker, addTrack, createClip, dropFiles, duplicate, fitZoom, loadVideo, makeRoom, moveTrack, placeAudio, removeSelection, removeTrack, shifted, snapBeat, split, toSession } from '../actions';
@@ -97,6 +97,15 @@ function VideoLane({ p, zoom }: { p: Project; zoom: number }) {
 }
 const Thumb = ({ src, w }: { src: HTMLCanvasElement; w: number }) => { const r = useRef<HTMLCanvasElement>(null); useEffect(() => { const c = r.current!; c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0); }, [src]); return <canvas ref={r} style={{ width: w }} />; };
 
+/** Griffe im Arrangement: ziehen verschiebt, rechter Rand ändert die Länge, Doppelklick löscht. */
+function MoveLane({ p, zoom }: { p: Project; zoom: number }) {
+  const set = (id: string, f: (m: Move) => void) => edit((d) => { const m = d.moves?.find((x) => x.id === id); if (m) f(m); }, `mv${id}`);
+  return <div className="grid mvs" data-tip="Griffe: Bewegungen auf die ganze Musik. Links einen auswählen, dann liegt er an der Abspielstelle">{(p.moves ?? []).map((m) => <button key={m.id} type="button" className="mv" style={{ left: m.start * zoom, width: Math.max(7, m.len * zoom - 1) }} aria-label={`${MOVES[m.kind].name} bei Takt ${Math.floor(m.start / 4) + 1}`} data-tip={`${MOVES[m.kind].name}: ${MOVES[m.kind].hint}. Ziehen verschiebt, rechter Rand ändert die Länge, Doppelklick oder Entf löscht`}
+    onKeyDown={(e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); edit((d) => { d.moves = d.moves?.filter((x) => x.id !== m.id); }); } }} onDoubleClick={() => edit((d) => { d.moves = d.moves?.filter((x) => x.id !== m.id); })}
+    onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(), edge = e.clientX > r.right - Math.min(7, r.width / 3), { start, len } = m; drag(e, (dx, _y, ev) => { const q = (b: number) => (ev.altKey ? b : Math.round(b * 4) / 4); set(m.id, (x) => { if (edge) x.len = Math.max(0.25, q(len + dx / zoom)); else x.start = Math.max(0, q(start + dx / zoom)); }); }); }}>{m.len * zoom > 34 && MOVES[m.kind].name}</button>)}</div>;
+}
+const addMove = (kind: MoveId) => edit((p) => { const start = snapBeat(engine.songBeat()); (p.moves ??= []).push({ id: uid(), kind, start, len: kind === 'eighth' || kind === 'sixteenth' ? 1 : kind === 'echo' ? 1 : 4 }); });
+
 export async function dropPayload(track: string | null, at: { beat: number } | { scene: number }) {
   const d = payload; setPayload(null);
   if (!d) return;
@@ -131,6 +140,7 @@ export function Arrange() {
           <div className="lane rul"><div className="head h0" /><div className="track" style={{ width: W }}><Ruler p={p} zoom={zoom} beats={beats} /></div></div>
           <div className="lane mar"><div className="head h0">Marker</div><div className="track" style={{ width: W }}><Markers p={p} zoom={zoom} /></div></div>
           <div className="lane vid"><div className="head h0">Bild</div><div className="track" style={{ width: W }}><VideoLane p={p} zoom={zoom} /></div></div>
+          <div className="lane mvl"><div className="head h0"><select aria-label="Griff an der Abspielstelle einfügen" value="" onChange={(ev) => addMove(ev.target.value as MoveId)} data-tip="Legt einen Griff an die Abspielstelle, z. B. „Bass raus“ einen Takt vor dem Höhepunkt. Live geht es mit den Tasten 1 bis 8"><option value="" disabled>Griff einfügen</option>{Object.entries(MOVES).map(([k, m]) => <option key={k} value={k}>{m.name}</option>)}</select></div><div className="track" style={{ width: W }}><MoveLane p={p} zoom={zoom} /></div></div>
           {p.tracks.map((t, i) => (
             <div key={t.id} className="lane" onDragOver={over} onDrop={(ev) => { const el = ev.currentTarget.querySelector('.track') as HTMLElement; if (ev.dataTransfer.files.length) { ev.preventDefault(); ev.stopPropagation(); void dropFiles([...ev.dataTransfer.files], { track: t.id, beat: snapBeat(Math.max(0, beatAt(ev, el))) }); } else if (payload) { ev.preventDefault(); void dropPayload(t.id, { beat: Math.max(0, beatAt(ev, el)) }); } }}>
               <Head t={t} i={i} />

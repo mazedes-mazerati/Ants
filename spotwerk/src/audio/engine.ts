@@ -1,5 +1,5 @@
 /** Live-Wiedergabe: Transport, Session-Clips, Aufnahme, Messung. */
-import { type Clip, type Project, type Track, clamp, cloneClip, contentEnd, endBeat, uid } from '../model';
+import { type Clip, MOVES, type MoveId, type Project, type Track, clamp, cloneClip, contentEnd, endBeat, uid } from '../model';
 import { edit, project, subscribe, toast } from '../store';
 import { getBuffer, loadAll, warped } from './assets';
 import { kWeighting } from './dsp';
@@ -108,6 +108,7 @@ class Engine {
   }
 
   private range(p: Project, from: number, to: number, songOff: number, loopEnd: number) {
+    if (!this.live.size) this.rig.moves(p, from, to, songOff, this.fresh, loopEnd - songOff);
     for (const track of p.tracks) {
       if (this.live.has(track.id)) {
         const l = this.live.get(track.id), clip = l && track.slots[l.scene];
@@ -128,6 +129,38 @@ class Engine {
     o.frequency.value = accent ? 1760 : 1175; g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + 0.06);
   }
+  /* ---------- Griffe ---------- */
+  /** Gedrückte Griffe mit ihrem Beginn (Song-Beat). */
+  pressed = new Map<MoveId, { at: number; song: number }>();
+  /** Drückt einen Griff. Stottern rastet auf dem nächsten Sechzehntel ein. Läuft die Aufnahme, landet er beim Loslassen im Arrangement. */
+  hold(kind: MoveId) {
+    this.init();
+    if (this.pressed.has(kind)) return;
+    const now = this.ctx.currentTime + 0.004, b = this.rig.beatAt(now), snap = this.playing && (kind === 'eighth' || kind === 'sixteenth'), at = snap ? this.rig.timeOf(Math.ceil(b * 4 - 0.05) / 4) : now;
+    this.rig.hands.on(kind, Math.max(now, at), (MOVES[kind].over * 60) / this.rig.bpm, 60 / this.rig.bpm, MOVES[kind].over ? 0 : 1);
+    this.pressed.set(kind, { at, song: this.playing ? this.songAt(this.rig.beatAt(at)) : -1 }); this.emit();
+  }
+  release(kind: MoveId) {
+    const h = this.pressed.get(kind);
+    if (!h) return;
+    this.pressed.delete(kind);
+    const t = this.ctx.currentTime + 0.004, end = this.playing ? this.songAt(this.rig.beatAt(t)) : -1;
+    this.rig.hands.off(kind, t);
+    if (this.recording && h.song >= 0 && end - h.song > 0.1) edit((p) => { (p.moves ??= []).push({ id: uid(), kind, start: Math.round(h.song * 16) / 16, len: Math.max(0.125, Math.round((end - h.song) * 16) / 16) }); }, 'rec');
+    this.emit();
+  }
+  releaseAll() { [...this.pressed.keys()].forEach((k) => this.release(k)); }
+
+  /** Hält fest, was gerade läuft: Der Stand wird kopiert, die Musik läuft in der Kopie weiter. Das Original bleibt unangetastet. */
+  commit(from: number): number | null {
+    const p = project(), free = p.scenes.findIndex((_, i) => i !== from && p.tracks.every((t) => !t.slots[i]));
+    if (free < 0) return null;
+    const use = (t: Track) => { const l = this.live.get(t.id); return l ? l.scene : l === null ? null : from; };
+    const src = new Map(p.tracks.map((t) => [t.id, use(t)]));
+    edit((d) => { for (const [i, t] of d.tracks.entries()) { const s = src.get(t.id), c = s === null || s === undefined ? null : p.tracks[i].slots[s]; if (c) t.slots[free] = cloneClip(c, { of: uid() }); } const base = d.scenes[from].replace(/ \d+$/, ''), n = d.scenes.filter((x) => x === base || x.startsWith(`${base} `)).length; d.scenes[free] = `${base} ${n + 1}`.slice(0, 40); });
+    for (const [id, l] of this.live) if (l && project().tracks.find((t) => t.id === id)?.slots[free]) this.live.set(id, { ...l, scene: free });
+    this.emit(); return free;
+  }
   setMetronome(on: boolean) { this.metro = on; this.emit(); }
   get metronome() { return this.metro; }
 
@@ -138,6 +171,11 @@ class Engine {
     const bar = this.playing ? Math.ceil((this.next - 1e-6) / 4) * 4 : 0;
     this.queued.set(track, { scene, at: bar });
     if (!this.playing) void this.play(); else this.emit();
+  }
+  /** Ein gerade erst angelegter Clip steigt sofort in die laufende Szene ein, passend zur Position der anderen. */
+  join(track: string, scene: number) {
+    const o = [...this.live.values()].find((l) => l && l.scene === scene);
+    if (o && !this.live.get(track)) { this.live.set(track, { scene, origin: o.origin }); this.emit(); }
   }
   launchScene(scene: number) {
     this.init();

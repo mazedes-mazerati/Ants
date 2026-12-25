@@ -147,9 +147,9 @@ export function playVoice(ctx: BaseAudioContext, out: AudioNode, patch: Patch, m
       const x = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
       const osc = ctx.createOscillator();
       if (o.w in PARTIALS) osc.setPeriodicWave(wave(ctx, o.w)); else osc.type = o.w as OscillatorType;
-      if (glideFrom !== undefined && patch.glide) {
+      if (glideFrom !== undefined) {
         osc.frequency.setValueAtTime(target * (hz(glideFrom) / freq), t);
-        osc.frequency.exponentialRampToValueAtTime(target, t + patch.glide);
+        osc.frequency.exponentialRampToValueAtTime(target, t + (patch.glide ?? 0.06));
       } else osc.frequency.setValueAtTime(target, t);
       if (patch.rise) osc.frequency.exponentialRampToValueAtTime(target * 2 ** (patch.rise.pitch / 12), off);
       osc.detune.value = x * (o.det ?? 0) * wid + (n > 1 ? ((i * 7919) % 5) - 2 : 0);

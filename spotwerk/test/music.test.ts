@@ -28,8 +28,8 @@ describe('Spot-Assistent', () => {
     expect(n(generateSpot({ ...o, seed: 7 }))).toBe(n(generateSpot({ ...o, seed: 7 })));
     expect(n(generateSpot({ ...o, seed: 7 }))).not.toBe(n(generateSpot({ ...o, seed: 8 })));
   });
-  it('ohne Schnitte endet jeder Spot auf einem vollen Takt (ganz kurze auch auf einem halben)', () => {
-    for (const s of STYLES) for (const l of [10, 15, 20, 30, 45, 60]) { const bars = (l * chooseTempo(l, s.bpm, 0.5)) / 240; const g = l <= 10 ? 2 : 1; expect(Math.abs(bars * g - Math.round(bars * g)), `${s.id} ${l}`).toBeLessThan(0.02); }
+  it('ohne Schnitte endet jeder Spot auf einem vollen Takt (ganz kurze und House, das im Tempo seines Stils bleibt, auch auf einem halben)', () => {
+    for (const s of STYLES) for (const l of [10, 15, 20, 30, 45, 60]) { const bars = (l * chooseTempo(l, s.bpm, 0.5)) / 240; const g = l <= 10 || s.house ? 2 : 1; expect(Math.abs(bars * g - Math.round(bars * g)), `${s.id} ${l}`).toBeLessThan(0.02); }
   });
   it('Logo landet auf dem Marker', () => {
     const s = generateSpot({ style: 'house', length: 30, seed: 1, energy: 0.5, logoAt: 26.2, cuts: [26.2] });

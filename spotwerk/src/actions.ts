@@ -5,6 +5,7 @@ import { engine } from './audio/engine';
 import { DRUMKITS, SOUNDS } from './audio/catalog';
 import { type SpotOptions, STYLES, applySpot, generateSpot } from './generator';
 import { busy, edit, get, project, replaceProject, select, selected, toast, trackById, ui } from './store';
+import { changed, freshClip, mirror, sceneAt, spread } from './groove';
 import { fitTempo, onBeat } from './tempofit';
 import { buildThumbs, detectCuts, importVideo } from './video';
 
@@ -89,6 +90,29 @@ export function removeSelection() {
 /** Clip zwischen Session und Arrangement kopieren. */
 export function toArrangement() { const s = get().ui.sel, t = selected(project(), s); if (!t || t.place) return; const id = uid(), start = snapBeat(engine.songBeat(), 4); edit((p) => { p.arr.push({ id, track: t.track.id, start, len: t.clip.len, clip: cloneClip(t.clip) }); makeRoom(p, id); }); engine.backToArrangement(); ui({ view: 'arrange' }); select({ track: t.track.id, place: id }); }
 export function toSession() { const t = selected(project(), get().ui.sel); if (!t?.place) return; const free = t.track.slots.findIndex((c) => !c); if (free < 0) return toast('In der Session ist auf dieser Spur kein Platz frei.'); edit((p) => { trackById(p, t.track.id)!.slots[free] = cloneClip(t.clip); }); toast(`Liegt jetzt in der Session, Zeile „${project().scenes[free]}“.`); }
+
+/* ---------- Groove-Ansicht ---------- */
+/** Ansicht wechseln. In die Groove-Ansicht geht es mit der Szene, die gerade läuft, und die Musik spielt weiter. */
+export function show(view: 'arrange' | 'session' | 'groove') {
+  if (view === 'groove' && get().ui.view !== 'groove') {
+    const p = project(), run = [...engine.live.values()].find((l) => l), scene = run ? run.scene : sceneAt(p, engine.songBeat() + (engine.playing ? 0.1 : 0));
+    ui({ view, scene }); const id = get().ui.sel.track, t = trackById(p, id)?.kind !== 'audio' && id ? id : p.tracks.find((x) => x.kind !== 'audio')?.id ?? null; select({ track: t, slot: t ? { track: t, scene } : null });
+    if (engine.playing && !run) engine.launchScene(scene);
+  } else ui({ view });
+}
+/** Leertaste und Abspielknopf: In der Groove-Ansicht läuft die gewählte Szene, sonst das Arrangement. */
+export function togglePlay() { if (get().ui.view === 'groove' && !engine.playing && !engine.live.size) engine.launchScene(get().ui.scene); else engine.toggle(); }
+export function pickScene(scene: number) { const t = get().ui.sel.track; ui({ scene }); select({ track: t, slot: t ? { track: t, scene } : null }); if (engine.playing) engine.launchScene(scene); }
+
+/** Ändert das Muster einer Spur in einer Szene. Ist „Arrangement zieht mit" an, ändern sich dort alle Stellen mit demselben Muster. */
+export function editPattern(track: Id, scene: number, fn: (c: Clip) => void, merge = '') {
+  const p = project(), t = trackById(p, track), have = t?.slots[scene], link = get().ui.link;
+  if (!t || t.kind === 'audio' || have?.audio) return;
+  const before = have ?? freshClip(t, p.scenes[scene]), after = changed(before, fn);
+  if (after === before) return;
+  edit((d) => { trackById(d, track)!.slots[scene] = after; if (link) { if (have) mirror(d, track, before, after); else spread(d, track, scene, after); } }, merge && `${merge}:${track}:${scene}`);
+  if (!have && engine.live.size) engine.join(track, scene);
+}
 
 /* ---------- Audio ---------- */
 export interface Where { track?: Id; beat?: number; scene?: number; role?: Role; loop?: boolean; name?: string; mute?: boolean }

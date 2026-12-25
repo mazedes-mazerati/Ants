@@ -2,7 +2,7 @@
  *  Stimmführung, Phrasen mit Spannungsbogen, atmende Dynamik und echte Instrumente. */
 import { type Clip, type Fx, type Note, type Placement, SCALES, type ScaleId, type Track, clamp, flatFx, newTrack, uid } from './model';
 
-export type Sec = 'intro' | 'build' | 'peak' | 'break' | 'logo';
+export type Sec = 'intro' | 'groove' | 'build' | 'peak' | 'break' | 'outro' | 'logo';
 export interface Job { id: string; secs: { sec: Sec; start: number; len: number }[]; root: number; scale: ScaleId; energy: number; r: () => number }
 /** Akkord in Tonleiter-Stufen: Basston und Töne darüber (7 = Oktave, 8 = None …). */
 interface Chord { b: number; t: number[] }
@@ -159,7 +159,7 @@ export function compose({ id, secs, root, scale, energy: E, r }: Job): { tracks:
     }
 
     if (sig) {
-      const dense = sec === 'peak' && E > 0.45, lvl = { intro: [0.42, 0.52], build: [0.5, 0.66], peak: [0.66, 0.74], break: [0.5, 0.42] }[sec];
+      const dense = sec === 'peak' && E > 0.45, lvl = { intro: [0.42, 0.52], build: [0.5, 0.66], peak: [0.66, 0.74], break: [0.5, 0.42] }[sec as 'intro' | 'build' | 'peak' | 'break'];
       P(T.keys, [...flow(from, bars, lvl[0], lvl[1], dense), ...(sec === 'intro' ? [] : left(from, bars, lvl[0], sec === 'peak'))]);
       P(T.pad, held(from, bars, padV, sec === 'intro' ? 0.35 : 0.6, sec === 'break' ? 0.5 : 0.75), sec === 'intro' ? { ramp: [-10, 0] } : {});
       if (sec !== 'intro') { P(T.str, sec === 'build' ? Array.from({ length: bars }, (_, k) => ({ p: bass(at(from + k), 40), s: k * 4, l: 4, v: 0.4 + (0.3 * k) / bars })) : [...held(from, bars, stringsV, sec === 'peak' ? 0.66 : 0.4, sec === 'peak' ? 0.82 : 0.3), ...(sec === 'peak' ? [...held(from, bars, high, 0.55, 0.78), ...Array.from({ length: bars }, (_, k) => ({ p: bass(at(from + k), 36), s: k * 4, l: 4, v: 0.7 }))] : [])]); }

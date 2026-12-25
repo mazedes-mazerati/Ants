@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { LENGTHS, type Project, TARGETS, type TargetId, fmtTime } from '../model';
+import { LENGTHS, type Project, lengthName, TARGETS, type TargetId, fmtTime } from '../model';
 import { type Mix, fileBase, master, rights, rightsWarnings, save, stems, videoWithMusic, wavBlob } from '../audio/render';
 import { STYLES } from '../generator';
 import { api } from '../api';
@@ -17,7 +17,7 @@ export function Wizard() {
     <Dialog title="Welchen Spot brauchst du?" wide>
       <div className="styles" role="radiogroup" aria-label="Stil">{STYLES.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === style} onClick={() => setStyle(x.id)}><b>{x.name}</b><span>{x.hint}</span><small>{x.good}</small></button>)}<button type="button" role="radio" aria-checked={style === '?'} onClick={() => setStyle('?')}><b>Überrasch mich</b><span>Zufälliger Stil</span><small>Wenn noch nichts feststeht</small></button></div>
       <div className="opts">
-        <div><h3>Länge</h3><div className="seg wrap" role="radiogroup" aria-label="Länge">{[...new Set([...LENGTHS, p.length])].sort((a, b) => a - b).map((l) => <button key={l} type="button" role="radio" aria-checked={l === len} onClick={() => setLen(l)}>{String(l).replace('.', ',')} s</button>)}</div></div>
+        <div><h3>Länge</h3><div className="seg wrap" role="radiogroup" aria-label="Länge">{[...new Set([...LENGTHS, p.length])].sort((a, b) => a - b).map((l) => <button key={l} type="button" role="radio" aria-checked={l === len} onClick={() => setLen(l)}>{lengthName(l)}</button>)}</div>{len >= 120 && !s?.house && <p className="note">So lange Titel baut Spotwerk am besten mit den House-Stilen: mit Intro, Drop, Break und Outro.</p>}</div>
         <div><h3>Energie</h3><Seg label="Energie" value={energy} onChange={setEnergy} options={[['calm', 'Zurückhaltend'], ['mid', 'Ausgewogen'], ['high', 'Volle Kraft']]} /></div>
       </div>
       {cuts > 0 && <label className="chk"><input type="checkbox" checked={use} onChange={(e) => setUse(e.target.checked)} />Tempo und Aufbau an die {cuts} Schnitte im Video anpassen</label>}

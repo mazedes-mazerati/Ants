@@ -2,24 +2,28 @@ import '@fontsource-variable/archivo/wdth.css';
 import './style.css';
 import { StrictMode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { newProject } from './model';
+import { MOVES, type MoveId, newProject } from './model';
 import { loadAll } from './audio/assets';
 import { engine } from './audio/engine';
 import { mixdown } from './audio/render';
 import { applySpot, generateSpot } from './generator';
-import { buildSpot, dropFiles, duplicate, removeSelection, split } from './actions';
+import { buildSpot, dropFiles, duplicate, removeSelection, show, split, togglePlay } from './actions';
 import { connectRemote } from './remote';
 import { edit, get, project, redo, replaceProject, restore, ui, undo, useStore } from './store';
 import { buildThumbs } from './video';
 import { Arrange } from './ui/Arrange';
 import { Browser } from './ui/Browser';
 import { Detail } from './ui/Detail';
+import { Groove } from './ui/Groove';
 import { Dialogs, applyTheme } from './ui/Dialogs';
 import { Session } from './ui/Session';
 import { Top, saveProject } from './ui/Top';
 import { allOff, keyNote, keyOff } from './ui/keys';
 import { files } from './ui/kit';
 import { refreshStatus } from './ui/status';
+
+/** Zifferntasten 1 bis 8 halten die Griffe. */
+const gripOf = (code: string) => (/^Digit[1-8]$/.test(code) ? (Object.keys(MOVES)[+code[5] - 1] as MoveId) : null);
 
 function shortcuts(e: KeyboardEvent) {
   const el = e.target as HTMLElement, typing = el.matches?.('input:not([type=range]):not([type=checkbox]), textarea, select');
@@ -29,11 +33,12 @@ function shortcuts(e: KeyboardEvent) {
     if (k === 'z') go(e.shiftKey ? redo : undo); else if (k === 'y') go(redo); else if (k === 'd') go(duplicate); else if (k === 'e') go(split); else if (k === 's') go(() => void saveProject());
     return;
   }
-  if (e.code === 'Space') { if (el.matches?.('button, [role=button]')) el.blur(); return go(() => { if (!e.repeat) engine.toggle(); }); }
+  if (e.code === 'Space') { if (el.matches?.('button, [role=button]')) el.blur(); return go(() => { if (!e.repeat) togglePlay(); }); }
   if (e.key === 'Home') return go(() => engine.seek(0));
-  if (e.key === 'Tab' && !e.shiftKey && (el === document.body || el.closest?.('.lanes, .grid-wrap'))) return go(() => ui({ view: get().ui.view === 'arrange' ? 'session' : 'arrange' }));
+  if (e.key === 'Tab' && !e.shiftKey && (el === document.body || el.closest?.('.lanes, .grid-wrap, .groove'))) return go(() => show(({ arrange: 'session', session: 'groove', groove: 'arrange' } as const)[get().ui.view]));
   if (e.key === 'Delete' || e.key === 'Backspace') return go(removeSelection);
   if (k === 'l') return go(() => edit((p) => { p.loop.on = !p.loop.on; }));
+  const grip = gripOf(e.code); if (grip) return go(() => { if (!e.repeat) engine.hold(grip); });
   if (!e.altKey && !e.repeat && keyNote(e.code)) e.preventDefault();
 }
 
@@ -49,7 +54,7 @@ function Empty() {
 }
 function App() {
   const view = useStore((s) => s.ui.view), show = useStore((s) => s.ui.showBrowser), none = useStore((s) => !s.project.tracks.length && !s.project.video);
-  return <><Top /><main className={show ? '' : 'nob'}>{show && <Browser />}<div className="center">{view === 'arrange' ? <Arrange /> : <Session />}{none && <Empty />}<Detail /></div></main><Hint /><Dialogs /></>;
+  return <><Top /><main className={show ? '' : 'nob'}>{show && <Browser />}<div className={`center ${view === 'groove' ? 'solo' : ''}`}>{view === 'arrange' ? <Arrange /> : view === 'session' ? <Session /> : <Groove />}{none && <Empty />}{view !== 'groove' && <Detail />}</div></main><Hint /><Dialogs /></>;
 }
 
 async function boot() {
@@ -58,7 +63,7 @@ async function boot() {
   const old = await restore(), p = old ?? applySpot(newProject({ name: 'Demo-Spot' }), generateSpot({ style: 'signature', length: 30, seed: 3, energy: 0.65 }));
   replaceProject(p);
   createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
-  addEventListener('keydown', shortcuts); addEventListener('keyup', (e) => keyOff(e.code)); addEventListener('blur', allOff);
+  addEventListener('keydown', shortcuts); addEventListener('keyup', (e) => { keyOff(e.code); const g = gripOf(e.code); if (g) engine.release(g); }); addEventListener('blur', () => { allOff(); engine.releaseAll(); });
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])]; if (f.length) { e.preventDefault(); void dropFiles(f); } });
   void refreshStatus().then((s) => { if (s) connectRemote(); });

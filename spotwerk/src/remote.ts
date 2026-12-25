@@ -1,9 +1,9 @@
 /** Fernsteuerung: führt Befehle der MCP-Steuerung (server/mcp.mjs) im offenen Fenster aus.
  *  Alles läuft über dieselben Aktionen wie die Oberfläche und lässt sich mit Strg+Z zurücknehmen. */
-import { type Clip, type Fx, type Note, PADS, type Placement, SCALES, SPACES, type ScaleId, type SpaceId, TARGETS, type TargetId, type Track, endBeat, inScale, newTrack, noteName, trackColor, uid } from './model';
+import { type Clip, type Fx, GROOVES, type GrooveId, MOVES, type MoveId, type Note, PADS, type Placement, SCALES, SPACES, type ScaleId, type SpaceId, TARGETS, type TargetId, type Track, endBeat, inScale, newTrack, noteName, trackColor, uid } from './model';
 import { type AIKind, LAYERS, createAI, needsKey } from './ai';
 import { api } from './api';
-import { buildSpot, cutTimes, dropFiles, findCuts, importAudio, loadVideo, makeRoom, newSeed, placeAudio, setBpm } from './actions';
+import { buildSpot, cutTimes, dropFiles, editPattern, findCuts, importAudio, loadVideo, makeRoom, newSeed, pickScene, placeAudio, setBpm, show } from './actions';
 import { DRUMKITS, SOUNDS } from './audio/catalog';
 import { type LibItem, builtinAsset, library } from './audio/assets';
 import { bands, measure } from './audio/dsp';
@@ -11,6 +11,7 @@ import { engine } from './audio/engine';
 import { fileBase, finish, master, mixdown, rights, rightsWarnings, stems, videoWithMusic, wavBlob } from './audio/render';
 import { MACROS } from './audio/synth';
 import { STYLES } from './generator';
+import { appendScene, linked, setKey } from './groove';
 import { edit, get, project, projectFile, redo, toast, trackById, ui, undo } from './store';
 import { refreshStatus } from './ui/status';
 
@@ -30,15 +31,28 @@ export function pitch(v: unknown, drums: boolean): number {
   if (!m) return fail(`Ton „${s}“ ist unklar. Beispiele: C4 (= 60), F#3, Bb2`);
   return num((+m[3] + 1) * 12 + STEP[m[1].toLowerCase()] + (/[#♯]/.test(m[2]) ? 1 : m[2] ? -1 : 0), 0, 127, 'Tonhöhe');
 }
-/** Noten kommen kompakt als [Ton, Start, Länge, Stärke]. */
+const EXTRA: Record<string, [keyof Note, number, number]> = { wirbel: ['rep', 1, 8], verlauf: ['slope', -1, 1], chance: ['prob', 0, 1], versatz: ['off', -0.5, 0.5], gleiten: ['gl', -24, 24], tonhoehe: ['tune', -24, 24] };
+/** Zusätze eines Schritts: { wirbel, verlauf, chance, runde: [k, n], versatz, gleiten, tonhoehe, klang: { cut: 0.8 } }. */
+function readExtra(x: any, at: string, drums: boolean): Partial<Note> {
+  const o: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(x ?? {})) {
+    if (k === 'runde') { const [a, b] = Array.isArray(v) ? v : [], n = Math.round(num(b, 2, 16, `${at}, Runde`)); o.every = [Math.round(num(a, 1, n, `${at}, Runde`)), n]; }
+    else if (k === 'klang') o.m = Object.fromEntries(Object.entries(v as object).map(([m, w]) => [oneOf(m, macroIds(drums), `${at}, Regler`), num(w, 0, 1, `${at}, ${m}`)]));
+    else { const e = EXTRA[k] ?? fail(`${at}: Zusatz „${k}“ gibt es nicht. Möglich: ${[...Object.keys(EXTRA), 'runde', 'klang'].join(', ')}`), w = num(v, e[1], e[2], `${at}, ${k}`); o[e[0]] = k === 'wirbel' ? Math.round(w) : w; }
+  }
+  return o as Partial<Note>;
+}
+const showExtra = (n: Note) => { const o: Record<string, unknown> = {}; for (const [k, [f]] of Object.entries(EXTRA)) if (n[f] !== undefined) o[k] = r3(n[f] as number); if (n.every) o.runde = n.every; if (n.m) o.klang = n.m; return Object.keys(o).length ? [o] : []; };
+const macroIds = (drums: boolean) => (drums ? ['tune', 'dec'] : MACROS.map((m) => m.id));
+/** Noten kommen kompakt als [Ton, Start, Länge, Stärke, Zusätze]. */
 export function readNotes(list: unknown, drums: boolean, len: number): Note[] {
   if (!Array.isArray(list)) return fail('„noten“ muss eine Liste sein.');
   if (list.length > 4000) fail('Höchstens 4000 Noten je Clip.');
   return list.map((x: any, i) => {
-    const [p, s, l = 0.25, v = 0.75] = Array.isArray(x) ? x : [x?.ton, x?.start, x?.laenge, x?.staerke], at = `Note ${i + 1}`;
+    const [p, s, l = 0.25, v = 0.75, more] = Array.isArray(x) ? x : [x?.ton, x?.start, x?.laenge, x?.staerke, x?.zusatz], at = `Note ${i + 1}`;
     const start = num(s, 0, 100000, `${at}, Start`);
     if (start >= len) fail(`${at} beginnt bei Beat ${start}, der Clip ist aber nur ${len} Beats lang.`);
-    return { p: pitch(p, drums), s: r3(start), l: r3(Math.min(num(l, 0.01, 1000, `${at}, Länge`), len - start)), v: num(v, 0.01, 1, `${at}, Stärke`) };
+    return { p: pitch(p, drums), s: r3(start), l: r3(Math.min(num(l, 0.01, 1000, `${at}, Länge`), len - start)), v: num(v, 0.01, 1, `${at}, Stärke`), ...readExtra(more, at, drums) };
   }).sort((a, b) => a.s - b.s || a.p - b.p);
 }
 /** Schlagraster je Pad: ein Zeichen pro Sechzehntel, X = Akzent, x = normal, o = leise, Punkt = Pause. */
@@ -54,12 +68,15 @@ export function readGrid(grid: Record<string, string>, len: number): Note[] {
 
 const track = (id: unknown): Track => trackById(project(), String(id)) ?? project().tracks.find((t) => t.name.toLowerCase() === String(id).toLowerCase()) ?? fail(`Spur „${id}“ gibt es nicht. Vorhanden: ${project().tracks.map((t) => t.name).join(', ') || 'keine'}`);
 const soundName = (t: Track) => (t.kind === 'drums' ? DRUMKITS : SOUNDS)[t.preset]?.name;
+const noteList = (t: Track, c: Clip) => (c.notes ?? []).map((n) => [t.kind === 'drums' ? PADS.find((q) => q.p === n.p)?.name ?? n.p : noteName(n.p).replace('♯', '#').replace('♭', 'b').replace('H', 'B').replace(/^Bb/, 'Bb'), r3(n.s), r3(n.l), Math.round(n.v * 100) / 100, ...showExtra(n)]);
+/** Szene als Nummer ab 1 oder als Name. */
+const sceneOf = (v: unknown): number => { const p = project(), i = typeof v === 'number' || /^\d+$/.test(String(v)) ? Number(v) - 1 : p.scenes.findIndex((s) => s.toLowerCase() === String(v).toLowerCase()); return p.scenes[i] !== undefined ? i : fail(`Szene „${v}“ gibt es nicht. Vorhanden: ${p.scenes.join(', ')}`); };
 const clipInfo = (a: Placement) => ({ clip: a.id, name: a.clip.name, start: r3(a.start), laenge: r3(a.len), ...(a.clip.loop ? { wiederholt_alle: a.clip.len } : {}), ...(a.clip.notes ? { noten: a.clip.notes.length } : { audio: project().assets[a.clip.audio!.asset]?.name }), ...(a.sweep ? { filterfahrt: a.sweep } : {}), ...(a.ramp ? { verlauf_db: a.ramp } : {}) });
 const trackInfo = (t: Track) => ({ spur: t.id, name: t.name, art: t.kind === 'drums' ? 'drums' : t.kind === 'synth' ? 'instrument' : 'audio', aufgabe: t.role, ...(t.kind === 'audio' ? {} : { klang: t.preset, klang_name: t.sample ? 'eigenes Sample' : soundName(t) }), pegel: t.vol, seite: r3(t.pan), hall: r3(t.rev), echo: r3(t.dly), pumpen: r3(t.pump), effekte: t.fx, ...(Object.keys(t.macros).length ? { regler: t.macros } : {}), ...(t.mute ? { stumm: true } : {}), ...(t.solo ? { solo: true } : {}), clips: project().arr.filter((a) => a.track === t.id).length });
 function overview() {
   const p = project(), secs: { name: string; start: number; ende: number }[] = [];
   for (const a of [...p.arr].sort((x, y) => x.start - y.start)) if (!secs.some((s) => Math.abs(s.start - a.start) < 0.01)) secs.push({ name: '', start: r3(a.start), ende: r3(a.start + a.len) });
-  return { projekt: p.name, bpm: p.bpm, tonart: `${noteName(p.root).replace(/-?\d+$/, '')} ${SCALES[p.scale].name}`, grundton: p.root, tonleiter: p.scale, laenge_s: p.length, laenge_beats: r3(endBeat(p)), stil: p.style || null, seed: p.seed, swing: p.swing, raum: p.master.space ?? 'saal', ziel: p.master.target, master: { pegel: p.master.vol, zusammenhalt: p.master.glue, klangfarbe: p.master.tone, absenkung_db: p.master.duck }, video: p.video ? { name: p.video.name, dauer_s: r3(p.video.dur) } : null, marker: p.markers.map((m) => ({ marker: m.id, art: m.kind, zeit_s: r3(m.time), name: m.label })), clip_grenzen_beats: secs.map((s) => s.start), spuren: p.tracks.map(trackInfo), wiedergabe: engine.playing ? 'läuft' : 'steht' };
+  return { projekt: p.name, bpm: p.bpm, tonart: `${noteName(p.root).replace(/-?\d+$/, '')} ${SCALES[p.scale].name}`, grundton: p.root, tonleiter: p.scale, laenge_s: p.length, laenge_beats: r3(endBeat(p)), stil: p.style || null, seed: p.seed, swing: p.swing, groove: p.groove ?? 'swing', griffe: p.moves?.length ?? 0, szenen: p.scenes.map((s, i) => ({ szene: i + 1, name: s, spuren: p.tracks.filter((t) => t.slots[i]).length })).filter((s) => s.spuren), raum: p.master.space ?? 'saal', ziel: p.master.target, master: { pegel: p.master.vol, zusammenhalt: p.master.glue, klangfarbe: p.master.tone, absenkung_db: p.master.duck }, video: p.video ? { name: p.video.name, dauer_s: r3(p.video.dur) } : null, marker: p.markers.map((m) => ({ marker: m.id, art: m.kind, zeit_s: r3(m.time), name: m.label })), clip_grenzen_beats: secs.map((s) => s.start), spuren: p.tracks.map(trackInfo), wiedergabe: engine.playing ? 'läuft' : 'steht' };
 }
 
 const FXMAP: Record<string, keyof Fx> = { baesse: 'low', mitten: 'mid', hoehen: 'high', filter: 'filter', zerre: 'drive', druck: 'comp' };
@@ -75,7 +92,7 @@ function applyTrack(t: Track, a: Args) {
   if (a.stumm !== undefined) t.mute = !!a.stumm;
   if (a.solo !== undefined) t.solo = !!a.solo;
   for (const [k, v] of Object.entries(a.effekte ?? {})) { const f = FXMAP[k] ?? fail(`Effekt „${k}“ gibt es nicht. Möglich: ${Object.keys(FXMAP).join(', ')}`); t.fx[f] = f === 'low' || f === 'mid' || f === 'high' ? num(v, -12, 12, k) : num(v, f === 'filter' ? -1 : 0, 1, k); }
-  for (const [k, v] of Object.entries(a.regler ?? {})) t.macros[oneOf(k, MACROS.map((m) => m.id), 'Regler')] = num(v, 0, 1, k);
+  for (const [k, v] of Object.entries(a.regler ?? {})) t.macros[oneOf(k, macroIds(t.kind === 'drums'), 'Regler')] = num(v, 0, 1, k);
 }
 const said = (t: string) => toast(`Claude: ${t} Strg+Z macht es rückgängig.`);
 async function upload(blob: Blob, name: string): Promise<string> {
@@ -97,14 +114,14 @@ export const commands: Record<string, (a: Args) => unknown> = {
     const q = String(a.suche ?? '').toLowerCase().split(/\s+/).filter(Boolean), ok = (...x: (string | undefined)[]) => { const h = x.join(' ').toLowerCase(); return q.every((w) => h.includes(w)); };
     return {
       instrumente: Object.entries(SOUNDS).filter(([id, s]) => ok(id, s.name, s.cat, s.hint)).map(([id, s]) => ({ klang: id, name: s.name, art: s.cat, aufnahme: s.real, umfang: s.range?.map(noteName).join(' bis '), hinweis: s.hint })),
-      drumkits: Object.entries(DRUMKITS).filter(([id, k]) => ok(id, k.name, k.hint, 'drumkit')).map(([id, k]) => ({ klang: id, name: k.name, aufnahme: k.real, hinweis: k.hint })),
+      drumkits: Object.entries(DRUMKITS).filter(([id, k]) => ok(id, k.name, k.hint, 'drumkit')).map(([id, k]) => ({ klang: id, name: k.name, aufnahme: k.mixed ? 'Kick synthetisch, sonst Aufnahmen' : k.real, hinweis: k.hint })),
       samples: (await library()).filter((i: LibItem) => ok(i.id, i.name, i.cat, ...i.tags)).slice(0, q.length ? 60 : 0).map((i: LibItem) => ({ sample: i.id, name: i.name, art: i.cat, sekunden: r1(i.dur), bpm: i.bpm })),
-      ...(q.length ? {} : { hinweis_samples: 'Mit „suche“ erscheinen auch passende CC0-Samples.', pads: PADS.map((x) => x.name), regler: MACROS.map((m) => ({ regler: m.id, name: m.name, hinweis: m.hint })), stile: STYLES.map((s) => ({ stil: s.id, name: s.name, hinweis: s.hint, gut_fuer: s.good, bpm: s.bpm, durchkomponiert: !!s.premium })), raeume: Object.entries(SPACES).map(([id, s]) => ({ raum: id, ...s })), ziele: Object.entries(TARGETS).map(([id, t]) => ({ ziel: id, name: t.name, lufs: t.lufs })), ki_bausteine: LAYERS.map((l) => ({ baustein: l.id, name: l.name })) }),
+      ...(q.length ? {} : { hinweis_samples: 'Mit „suche“ erscheinen auch passende CC0-Samples.', pads: PADS.map((x) => x.name), regler: MACROS.map((m) => ({ regler: m.id, name: m.name, hinweis: m.hint })), stile: STYLES.map((s) => ({ stil: s.id, name: s.name, hinweis: s.hint, gut_fuer: s.good, bpm: s.bpm, durchkomponiert: !!(s.premium || s.house), ganzer_track: !!s.house })), grooves: Object.entries(GROOVES).map(([id, g]) => ({ groove: id, name: g.name, hinweis: g.hint })), griffe: Object.entries(MOVES).map(([id, m]) => ({ griff: id, name: m.name, hinweis: m.hint })), regler_drums: [{ regler: 'tune', name: 'Tonhöhe, 0.5 ist neutral' }, { regler: 'dec', name: 'Ausklang, 1 ist voll' }], raeume: Object.entries(SPACES).map(([id, s]) => ({ raum: id, ...s })), ziele: Object.entries(TARGETS).map(([id, t]) => ({ ziel: id, name: t.name, lufs: t.lufs })), ki_bausteine: LAYERS.map((l) => ({ baustein: l.id, name: l.name })) }),
     };
   },
 
   spot: (a) => {
-    const p = project(), style = oneOf(a.stil, STYLES.map((s) => s.id), 'Stil'), length = num(a.laenge ?? p.length, 3, 180, 'Länge'), seed = a.seed === undefined ? newSeed() : Math.round(num(a.seed, 0, 1e9, 'Seed')), cuts = a.an_schnitte ?? cutTimes(p).length > 0;
+    const p = project(), style = oneOf(a.stil, STYLES.map((s) => s.id), 'Stil'), length = num(a.laenge ?? p.length, 3, 420, 'Länge'), seed = a.seed === undefined ? newSeed() : Math.round(num(a.seed, 0, 1e9, 'Seed')), cuts = a.an_schnitte ?? cutTimes(p).length > 0;
     buildSpot({ style, length, seed, energy: num(a.energie ?? 0.65, 0, 1, 'Energie'), ...(a.bpm !== undefined ? { bpm: num(a.bpm, 50, 200, 'Tempo') } : {}), ...(a.grundton !== undefined ? { root: num(a.grundton, 0, 11, 'Grundton') } : {}), ...(a.tonleiter !== undefined ? { scale: oneOf(a.tonleiter, Object.keys(SCALES) as ScaleId[], 'Tonleiter') } : {}) }, !!cuts, false);
     return overview();
   },
@@ -114,8 +131,9 @@ export const commands: Record<string, (a: Args) => unknown> = {
       if (a.name !== undefined) p.name = String(a.name).trim().slice(0, 80) || p.name;
       if (a.bpm !== undefined) setBpm(p, num(a.bpm, 40, 220, 'Tempo'));
       if (a.swing !== undefined) p.swing = num(a.swing, 0, 1, 'Swing');
-      if (a.grundton !== undefined) p.root = Math.round(num(a.grundton, 0, 11, 'Grundton'));
-      if (a.tonleiter !== undefined) p.scale = oneOf(a.tonleiter, Object.keys(SCALES) as ScaleId[], 'Tonleiter');
+      if (a.groove !== undefined) p.groove = oneOf(a.groove, Object.keys(GROOVES) as GrooveId[], 'Groove');
+      const root = a.grundton !== undefined ? Math.round(num(a.grundton, 0, 11, 'Grundton')) : p.root, scale = a.tonleiter !== undefined ? oneOf(a.tonleiter, Object.keys(SCALES) as ScaleId[], 'Tonleiter') : p.scale;
+      if (a.toene_mitnehmen) setKey(p, root, scale); else { p.root = root; p.scale = scale; }
       if (a.laenge !== undefined) p.length = num(a.laenge, 1, 600, 'Länge');
       if (a.raum !== undefined) p.master.space = oneOf(a.raum, Object.keys(SPACES) as SpaceId[], 'Raum');
       if (a.ziel !== undefined) p.master.target = oneOf(a.ziel, Object.keys(TARGETS) as TargetId[], 'Ziel');
@@ -143,16 +161,24 @@ export const commands: Record<string, (a: Args) => unknown> = {
   spur_loeschen: (a) => { const t = track(a.spur); edit((p) => { p.tracks = p.tracks.filter((x) => x.id !== t.id); p.arr = p.arr.filter((x) => x.track !== t.id); }); said(`Spur „${t.name}“ gelöscht.`); return { geloescht: t.name }; },
 
   clips: (a) => {
+    if (a.szene !== undefined) { const t = track(a.spur), c = t.slots[sceneOf(a.szene)]; return { spur: trackInfo(t), szene: project().scenes[sceneOf(a.szene)], muster: c ? { name: c.name, laenge: c.len, noten: noteList(t, c), stellen_im_arrangement: linked(project(), t.id, c).length } : null }; }
     const t = track(a.spur), von = num(a.von ?? 0, 0, 1e6, 'von'), bis = num(a.bis ?? 1e6, 0, 1e6, 'bis');
-    return { spur: trackInfo(t), clips: project().arr.filter((x) => x.track === t.id && x.start < bis && x.start + x.len > von).sort((x, y) => x.start - y.start).map((x) => ({ ...clipInfo(x), ...(a.noten === false || !x.clip.notes ? {} : { noten: x.clip.notes.map((n) => [t.kind === 'drums' ? PADS.find((q) => q.p === n.p)?.name ?? n.p : noteName(n.p).replace('♯', '#').replace('♭', 'b').replace('H', 'B').replace(/^Bb/, 'Bb'), r3(n.s), r3(n.l), Math.round(n.v * 100) / 100]) }) })) };
+    return { spur: trackInfo(t), clips: project().arr.filter((x) => x.track === t.id && x.start < bis && x.start + x.len > von).sort((x, y) => x.start - y.start).map((x) => ({ ...clipInfo(x), ...(a.noten === false || !x.clip.notes ? {} : { noten: noteList(t, x.clip) }) })) };
   },
   clip_schreiben: (a) => {
     const old = a.clip === undefined ? undefined : project().arr.find((x) => x.id === a.clip) ?? fail(`Clip „${a.clip}“ gibt es nicht.`), t = old ? trackById(project(), old.track)! : track(a.spur);
     if (t.kind === 'audio') fail('Auf Audiospuren liegen Dateien, keine Noten.');
+    if (a.szene !== undefined) { // Muster in einer Szene, wahlweise mit allen Stellen im Arrangement
+      const i = sceneOf(a.szene), have = t.slots[i], len = num(a.muster ?? a.laenge ?? have?.len ?? 8, 1, 64, 'Muster'), notes = a.raster ? [...readGrid(t.kind === 'drums' ? a.raster : fail('„raster“ geht nur auf Drum-Spuren.'), len), ...(a.noten ? readNotes(a.noten, true, len) : [])] : readNotes(a.noten ?? fail('Es fehlen „noten“ oder „raster“.'), t.kind === 'drums', len), was = get().ui.link;
+      if (have?.audio) fail('In dieser Szene liegt auf der Spur eine Audiodatei.');
+      ui({ link: a.arrangement !== false }); try { editPattern(t.id, i, (c) => { c.notes = structuredClone(notes); c.len = len; if (a.name) c.name = String(a.name).slice(0, 40); }); } finally { ui({ link: was }); }
+      const c = trackById(project(), t.id)!.slots[i]!; if (get().ui.view === 'groove') ui({ scene: i }); said(`Muster „${c.name}“ in „${project().scenes[i]}“ geschrieben.`);
+      return { muster: c.name, szene: project().scenes[i], noten: c.notes?.length ?? 0, laenge: c.len, stellen_im_arrangement: a.arrangement === false ? 0 : linked(project(), t.id, c).length };
+    }
     const start = num(a.start ?? old?.start, 0, 1e5, 'Start'), len = num(a.laenge ?? old?.len, 0.25, 1e4, 'Länge'), loop = a.muster !== undefined || (!!old?.clip.loop && a.noten === undefined && a.raster === undefined), clen = a.muster !== undefined ? num(a.muster, 0.25, len, 'Muster') : loop ? old!.clip.len : len;
     const notes = a.raster ? [...readGrid(t.kind === 'drums' ? a.raster : fail('„raster“ geht nur auf Drum-Spuren.'), clen), ...(a.noten ? readNotes(a.noten, true, clen) : [])] : a.noten ? readNotes(a.noten, t.kind === 'drums', clen) : old?.clip.notes ?? fail('Es fehlen „noten“ oder „raster“.');
     if (!notes.length) fail('Der Clip wäre leer. Zum Entfernen gibt es clip_loeschen.');
-    const clip: Clip = { id: old?.clip.id ?? uid(), name: String(a.name ?? old?.clip.name ?? t.name).slice(0, 40), color: old?.clip.color ?? t.color, len: clen, loop, notes: structuredClone(notes) }, pair = (v: unknown, lo: number, hi: number, w: string): [number, number] | undefined => v === null || v === undefined ? undefined : Array.isArray(v) && v.length === 2 ? [num(v[0], lo, hi, w), num(v[1], lo, hi, w)] : fail(`${w} braucht zwei Werte: [Anfang, Ende]`);
+    const clip: Clip = { id: old?.clip.id ?? uid(), name: String(a.name ?? old?.clip.name ?? t.name).slice(0, 40), color: old?.clip.color ?? t.color, len: clen, loop, notes: structuredClone(notes), ...(old?.clip.of ? { of: old.clip.of } : {}) }, pair = (v: unknown, lo: number, hi: number, w: string): [number, number] | undefined => v === null || v === undefined ? undefined : Array.isArray(v) && v.length === 2 ? [num(v[0], lo, hi, w), num(v[1], lo, hi, w)] : fail(`${w} braucht zwei Werte: [Anfang, Ende]`);
     const pl: Placement = { id: old?.id ?? uid(), track: t.id, start, len, clip, sweep: a.filterfahrt === undefined ? old?.sweep : pair(a.filterfahrt, 0, 1, 'Filterfahrt'), ramp: a.verlauf_db === undefined ? old?.ramp : pair(a.verlauf_db, -60, 12, 'Verlauf') };
     edit((p) => { const i = p.arr.findIndex((x) => x.id === pl.id); if (i >= 0) p.arr[i] = pl; else p.arr.push(pl); makeRoom(p, pl.id); });
     ui({ view: 'arrange', sel: { track: t.id, slot: null, place: pl.id }, detail: 'clip' });
@@ -164,6 +190,25 @@ export const commands: Record<string, (a: Args) => unknown> = {
     return { ...clipInfo(p.arr.find((x) => x.id === pl.id)!), ...(warn.length ? { hinweise: warn } : {}) };
   },
   clip_loeschen: (a) => { const ids = new Set<string>([a.clips].flat().map(String)), n = project().arr.filter((x) => ids.has(x.id)).length; if (!n) fail('Keiner dieser Clips existiert.'); edit((p) => { p.arr = p.arr.filter((x) => !ids.has(x.id)); }); said(`${n} Clip${n > 1 ? 's' : ''} gelöscht.`); return { geloescht: n }; },
+
+  griffe: (a) => {
+    edit((p) => {
+      const gone = a.loeschen === 'alle' ? null : new Set([a.loeschen ?? []].flat().map(String)); p.moves = (p.moves ?? []).filter((m) => gone && !gone.has(m.id));
+      for (const m of a.setzen ?? []) p.moves.push({ id: uid(), kind: oneOf(m.griff, Object.keys(MOVES) as MoveId[], 'Griff'), start: num(m.start, 0, 1e5, 'Start'), len: num(m.laenge, 0.125, 256, 'Länge'), ...(m.fahrt !== undefined ? { over: num(m.fahrt, 0, 256, 'Fahrt') } : {}) });
+      p.moves.sort((x, y) => x.start - y.start);
+    });
+    if (a.setzen?.length || a.loeschen) said('Griffe angepasst.');
+    return { griffe: (project().moves ?? []).map((m) => ({ id: m.id, griff: m.kind, name: MOVES[m.kind].name, start: r3(m.start), laenge: r3(m.len), fahrt: m.over ?? MOVES[m.kind].over })) };
+  },
+  szene: async (a) => {
+    const art = oneOf(a.aktion, ['starten', 'festhalten', 'anhaengen'], 'Aktion'), i = sceneOf(a.szene), p = project(), name = p.scenes[i];
+    if (!p.tracks.some((t) => t.slots[i])) fail(`Die Szene „${name}“ ist leer.`);
+    if (art === 'festhalten') { const n = engine.commit(i); if (n === null) return fail('Alle acht Szenen sind belegt.'); if (get().ui.view === 'groove') ui({ scene: n }); said(`„${name}“ festgehalten.`); return { szene: n + 1, name: project().scenes[n], original: name }; }
+    if (art === 'anhaengen') { let at = -1; const beats = num(a.takte ?? 8, 1, 128, 'Takte') * 4; edit((d) => { at = appendScene(d, i, beats, a.ab === undefined ? undefined : num(a.ab, 0, 1e5, 'ab')); }); said(`„${name}“ ins Arrangement gesetzt.`); return { szene: name, ab_beat: at, bis_beat: at + beats, laenge_s: project().length }; }
+    show('groove'); pickScene(i); if (!engine.playing) engine.launchScene(i); await new Promise((r) => setTimeout(r, 400));
+    if (engine.ctx.state !== 'running') { engine.stop(); engine.backToArrangement(); return { laeuft: false, hinweis: 'Der Browser erlaubt Ton erst nach einem Klick ins Spotwerk-Fenster. Bitte den Nutzer, dort einmal auf Abspielen zu klicken.' }; }
+    return { laeuft: engine.playing, szene: name };
+  },
 
   marker: (a) => {
     edit((p) => {

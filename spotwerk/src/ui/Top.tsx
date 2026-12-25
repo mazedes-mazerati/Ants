@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
-import { LENGTHS, NOTES, SCALES, type ScaleId, TARGETS, clamp, fmtTime, newProject } from '../model';
+import { LENGTHS, lengthName, NOTES, SCALES, type ScaleId, TARGETS, clamp, fmtTime, newProject } from '../model';
 import { engine } from '../audio/engine';
 import { loadAll } from '../audio/assets';
 import { save, fileBase } from '../audio/render';
-import { reroll, setBpm } from '../actions';
+import { reroll, setBpm, show, togglePlay } from '../actions';
+import { setKey } from '../groove';
 import { busy, edit, openProjectFile, project, projectFile, redo, replaceProject, toast, ui, undo, useStore } from '../store';
 import { Btn, Field, Icon, Seg, files, useEngine, useFrame } from './kit';
 
-export function ViewSwitch() { const v = useStore((s) => s.ui.view); return <Seg label="Ansicht" value={v} onChange={(view) => ui({ view })} options={[['arrange', 'Arrangement', 'Der fertige Spot auf der Zeitachse (Tab)'], ['session', 'Session', 'Clips frei starten und ausprobieren (Tab)']]} />; }
+export function ViewSwitch() { const v = useStore((s) => s.ui.view); return <Seg label="Ansicht" value={v} onChange={show} options={[['arrange', 'Arrangement', 'Der fertige Track auf der Zeitachse (Tab)'], ['session', 'Session', 'Clips frei starten und ausprobieren (Tab)'], ['groove', 'Groove', 'Muster bauen, Klang formen und live spielen wie an einem Gerät (Tab)']]} />; }
 
 export async function openProject() { const [f] = await files('.spotwerk,application/json'); if (f) await busy('Projekt wird geöffnet …', async () => { const p = await openProjectFile(f); engine.stop(); replaceProject(p); const miss = await loadAll(p); if (miss.length) toast(`Nicht gefunden: ${miss.join(', ')}`, 'error'); }); }
 export const saveProject = () => busy('Projekt wird gesichert …', async () => save(await projectFile(project()), `${fileBase(project())}.spotwerk`));
@@ -35,7 +36,7 @@ export function Top() {
       <Field className="pname" label="Projektname" value={p.name} onCommit={(v) => v.trim() && edit((d) => { d.name = v.trim().slice(0, 80); })} />
       <div className="grp transport">
         <Btn icon="start" tip="An den Anfang (Pos1)" onClick={() => e.seek(0)} />
-        <Btn icon={e.playing ? 'pause' : 'play'} className="play" tip="Abspielen und anhalten (Leertaste)" on={e.playing} onClick={() => e.toggle()} />
+        <Btn icon={e.playing ? 'pause' : 'play'} className="play" tip="Abspielen und anhalten (Leertaste)" on={e.playing} onClick={togglePlay} />
         <Btn icon="stop" tip="Stoppen und zurück zum Anfang" onClick={() => e.stop()} />
         <Btn icon="rec" className="rec" tip="Aufnahme: Starte in der Session Clips, sie landen fertig angeordnet im Arrangement" on={e.recording} onClick={() => e.setRecording(!e.recording)} />
         <Btn icon="loop" tip="Bereich wiederholen (L). Den Bereich ziehst du oben im Lineal auf" on={p.loop.on} onClick={() => edit((d) => { d.loop.on = !d.loop.on; })} />
@@ -43,8 +44,8 @@ export function Top() {
       </div>
       <Clock />
       <label className="lab" data-tip="Tempo in Schlägen pro Minute. Mehrfach auf „Tap“ klicken übernimmt dein Tempo">Tempo<Field type="number" label="Tempo in BPM" width={58} value={String(p.bpm)} onCommit={(v) => { const n = parseFloat(v.replace(',', '.')); if (n) edit((d) => setBpm(d, clamp(Math.round(n * 100) / 100, 40, 220))); }} /><button type="button" className="mini" onClick={tap}>Tap</button></label>
-      <label className="lab" data-tip="Tonart: Im Noten-Editor siehst du nur Töne, die dazu passen"><span className="lt">Tonart</span><select aria-label="Grundton" value={p.root} onChange={(ev) => edit((d) => { d.root = +ev.target.value; })}>{NOTES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select><select aria-label="Tonleiter" className="scale" value={p.scale} onChange={(ev) => edit((d) => { d.scale = ev.target.value as ScaleId; })}>{Object.entries(SCALES).map(([k, s]) => <option key={k} value={k}>{s.name}</option>)}</select></label>
-      <label className="lab" data-tip="Spotlänge: Der Export wird bildgenau so lang"><span className="lt">Länge</span><select aria-label="Spotlänge" value={p.length} onChange={(ev) => edit((d) => { d.length = +ev.target.value; })}>{[...new Set([...LENGTHS, p.length])].sort((a, b) => a - b).map((l) => <option key={l} value={l}>{String(l).replace('.', ',')} s</option>)}</select></label>
+      <label className="lab" data-tip="Tonart: Melodien, Akkorde und Bass wandern beim Wechsel mit"><span className="lt">Tonart</span><select aria-label="Grundton" value={p.root} onChange={(ev) => edit((d) => setKey(d, +ev.target.value, d.scale))}>{NOTES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select><select aria-label="Tonleiter" className="scale" value={p.scale} onChange={(ev) => edit((d) => setKey(d, d.root, ev.target.value as ScaleId))}>{Object.entries(SCALES).map(([k, s]) => <option key={k} value={k}>{s.name}</option>)}</select></label>
+      <label className="lab" data-tip="Spotlänge: Der Export wird bildgenau so lang"><span className="lt">Länge</span><select aria-label="Spotlänge" value={p.length} onChange={(ev) => edit((d) => { d.length = +ev.target.value; })}>{[...new Set([...LENGTHS, p.length])].sort((a, b) => a - b).map((l) => <option key={l} value={l}>{lengthName(l)}</option>)}</select></label>
       <Meter />
       <div className="grp"><Btn icon="undo" tip="Rückgängig (Strg+Z)" disabled={!cu} onClick={undo} /><Btn icon="redo" tip="Wiederholen (Strg+Umschalt+Z)" disabled={!cr} onClick={redo} /></div>
       <div className="grp end">

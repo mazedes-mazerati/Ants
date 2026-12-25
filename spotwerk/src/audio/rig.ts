@@ -1,5 +1,5 @@
 /** Mischpult und Noten-Planung. Derselbe Code läuft live (AudioContext) und beim Export (OfflineAudioContext). */
-import { type Clip, type Placement, type Project, type SpaceId, type Track, clamp, dbToGain, rng } from '../model';
+import { type Clip, MOVES, type MoveId, type Note, type Placement, type Project, type SpaceId, type Track, clamp, dbToGain, dice, grooveAt, rng } from '../model';
 import { getBuffer, speechOf, warped } from './assets';
 import { PAD_MIX, drumBuffer } from './drums';
 import { SAMPLED, SAMPLED_KITS, kitHit, loadSpace, playSampled, spaceBuffer } from './sampler';
@@ -28,6 +28,62 @@ function driveCurve(a: number) {
   let c = curves.get(k);
   if (!c) { const g = 1 + k * 14; c = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1; return Math.tanh(x * g) / Math.tanh(g); }); curves.set(k, c); }
   return c;
+}
+
+/** Schaltet zwischen unverändertem Signal und Effekt um. In Ruhe geht die Musik unangetastet durch. */
+class Stage {
+  in: GainNode; out: GainNode; dry: GainNode; wet: GainNode;
+  constructor(g: (v?: number) => GainNode) { this.in = g(); this.out = g(); this.dry = g(); this.wet = g(0); this.in.connect(this.dry).connect(this.out); this.wet.connect(this.out); }
+  set(on: boolean, t: number, fade = 0.005) { for (const [p, v] of [[this.dry.gain, on ? 0 : 1], [this.wet.gain, on ? 1 : 0]] as const) { p.cancelScheduledValues(t); p.setTargetAtTime(v, t, fade / 3); } }
+}
+/** Die Live-Griffe. Sie sitzen hinter dem Musik-Bus und werden live und beim Export gleich gesteuert. */
+class Hands {
+  private a: Stage[]; private b: Stage[]; private rep: Stage; private tape: Stage; private hp: BiquadFilterNode[]; private lp: BiquadFilterNode[];
+  private line: DelayNode; private feed: GainNode; private loop: GainNode; private gate: GainNode; private slow: DelayNode; private body: GainNode; private thr: GainNode; private rev: GainNode;
+  constructor(ctx: BaseAudioContext, g: (v?: number) => GainNode, f: (type: BiquadFilterType, freq: number, q?: number) => BiquadFilterNode, two: <N extends AudioNode>(n: N) => N, src: AudioNode, wet: AudioNode, dst: AudioNode, echo: AudioNode, hall: AudioNode) {
+    // Filter gibt es zweimal: für die Musik selbst und für ihren Hall und ihr Echo. So taucht beides gemeinsam ab, ohne dass sich Effekte selbst füttern
+    const lanes = [src, wet]; this.a = lanes.map(() => new Stage(g)); this.b = lanes.map(() => new Stage(g)); this.rep = new Stage(g); this.tape = new Stage(g); this.hp = []; this.lp = [];
+    lanes.forEach((from, i) => {
+      const h = [f('highpass', 30, 0), f('highpass', 30, 3)], l = [f('lowpass', 18000, 0), f('lowpass', 18000, 4)], a = this.a[i], b = this.b[i]; this.hp.push(...h); this.lp.push(...l);
+      from.connect(a.in); a.in.connect(h[0]).connect(h[1]).connect(a.wet); a.out.connect(b.in); b.in.connect(l[0]).connect(l[1]).connect(b.wet);
+    });
+    this.b[1].out.connect(dst);
+    // Stottern: Die Schleife hört immer mit; beim Umschalten kreist, was zuletzt hineinlief
+    this.line = two(ctx.createDelay(1)); this.feed = g(1); this.loop = g(0); this.gate = g(1);
+    this.b[0].out.connect(this.rep.in); this.rep.in.connect(this.feed).connect(this.line); this.line.connect(this.gate); this.gate.connect(this.rep.wet); this.line.connect(this.loop).connect(this.line);
+    this.slow = two(ctx.createDelay(3)); this.rep.out.connect(this.tape.in); this.tape.in.connect(this.slow).connect(this.tape.wet);
+    this.body = g(); this.tape.out.connect(this.body).connect(dst);
+    this.thr = g(0); this.rev = g(0); this.tape.out.connect(this.thr).connect(echo); this.tape.out.connect(this.rev).connect(hall);
+  }
+  /** Griff von t bis `end` (Infinity: bis off kommt). `over` = Sekunden bis zum Ziel, `x` = so weit ist die Fahrt schon. */
+  on(kind: MoveId, t: number, over: number, beat: number, x = 0, end = Infinity) {
+    const go = (ps: AudioParam[], from: number, to: number) => { for (const p of ps) { p.cancelScheduledValues(t); p.setValueAtTime(from * (to / from) ** x, t); if (x < 1) p.exponentialRampToValueAtTime(to, t + Math.max(0.02, over * (1 - x))); } };
+    if (kind === 'low') { go(this.hp.map((n) => n.frequency), 60, 260); this.a.forEach((s) => s.set(true, t)); }
+    else if (kind === 'rise') { go(this.hp.map((n) => n.frequency), 45, 2400); this.a.forEach((s) => s.set(true, t, 0.03)); }
+    else if (kind === 'close') { go(this.lp.map((n) => n.frequency), 16000, 300); this.b.forEach((s) => s.set(true, t, 0.03)); }
+    else if (kind === 'echo') { this.level(this.thr, 0.85, t, 0.01); this.level(this.body, 0.35, t, over / 2); }
+    else if (kind === 'wash') { this.level(this.rev, 0.75, t, over / 3); this.level(this.body, 0.3, t, over / 2); }
+    else if (kind === 'brake') {
+      const d = this.slow.delayTime, D = Math.min(over, 5), T = Math.max(0.02, Math.min(D, end - t - 0.004)), n = 128; d.cancelScheduledValues(t); d.setValueAtTime(0, t);
+      d.setValueCurveAtTime(Float32Array.from({ length: n }, (_, i) => ((i / (n - 1)) * T) ** 2 / (2 * D)), t + 0.001, T); this.tape.set(true, t); this.tape.wet.gain.setTargetAtTime(0, t + D * 0.93, 0.02);
+    } else { // erst eine Runde mitschreiben, dann kreisen lassen
+      const L = beat * (kind === 'eighth' ? 0.5 : 0.25), s = t + L, q = this.gate.gain;
+      this.line.delayTime.setValueAtTime(L, t); this.feed.gain.cancelScheduledValues(t); this.loop.gain.cancelScheduledValues(t);
+      this.feed.gain.setValueAtTime(1, t); this.feed.gain.setValueAtTime(0, s); this.loop.gain.setValueAtTime(0, t); this.loop.gain.setValueAtTime(1, s); this.rep.set(true, s, 0.002);
+      q.cancelScheduledValues(t); for (let k = 0, b = s; k < 96 && b < end; k++, b += L) { q.setValueAtTime(0, b); q.linearRampToValueAtTime(1, b + 0.0015); q.setValueAtTime(1, b + L - 0.004); q.linearRampToValueAtTime(0, b + L - 0.0005); }
+    }
+    if (end < Infinity) this.off(kind, end);
+  }
+  off(kind: MoveId, t: number) {
+    if (kind === 'low' || kind === 'rise') this.a.forEach((s) => s.set(false, t));
+    else if (kind === 'close') this.b.forEach((s) => s.set(false, t));
+    else if (kind === 'echo') { this.level(this.thr, 0, t, 0.004); this.level(this.body, 1, t, 0.004); }
+    else if (kind === 'wash') { this.level(this.rev, 0, t, 0.03); this.level(this.body, 1, t, 0.004); }
+    else if (kind === 'brake') { this.tape.set(false, t); const d = this.slow.delayTime; if (d.cancelAndHoldAtTime) d.cancelAndHoldAtTime(t); else d.cancelScheduledValues(t); try { d.setValueAtTime(0, t + 0.03); } catch { /* Fahrt läuft noch zu Ende, hört man nicht */ } }
+    else { this.rep.set(false, t, 0.002); for (const [p, v] of [[this.feed.gain, 1], [this.loop.gain, 0], [this.gate.gain, 1]] as const) { p.cancelScheduledValues(t); p.setValueAtTime(v, t + 0.01); } }
+  }
+  private level(n: GainNode, v: number, t: number, tau: number) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(v, t, tau); }
+  reset(t: number) { (Object.keys(MOVES) as MoveId[]).forEach((k) => this.off(k, t)); }
 }
 
 export class Strip {
@@ -61,6 +117,7 @@ export class Strip {
 /** Spieler treffen nie alle exakt zugleich: 0 bis 9 ms später, je Ton verschieden, aber bei jedem Durchlauf gleich. */
 const loose = (beat: number, pitch: number) => { const x = Math.sin(beat * 91.7 + pitch * 47.3) * 43758.5453; return (x - Math.floor(x)) * 0.009; };
 
+type Extra = Pick<Note, 'm' | 'gl' | 'tune'>;
 export interface Span { track: Track; clip: Clip; origin: number; from: number; to: number; stop: number; first: boolean; place?: Placement }
 
 export class Rig {
@@ -68,7 +125,7 @@ export class Rig {
   reverbIn: GainNode; delayIn: GainNode; music: GainNode; other: GainNode; duck: GainNode; duckEq: BiquadFilterNode; sum: GainNode;
   private conv: ConvolverNode; private wet: GainNode; private space: SpaceId | null = null;
   private dL: DelayNode; dLoop: DelayNode; private dR: DelayNode; private tLow: BiquadFilterNode; private tHigh: BiquadFilterNode; private glue: DynamicsCompressorNode; private glueGain: GainNode;
-  master: GainNode;
+  master: GainNode; hands: Hands;
   /** Zeitbezug: Beat b0 erklingt zur Kontextzeit t0. */
   t0 = 0; b0 = 0; bpm = 120; project!: Project;
 
@@ -77,19 +134,21 @@ export class Rig {
     const two = <N extends AudioNode>(n: N) => { n.channelCount = 2; n.channelCountMode = 'explicit'; return n; };
     const g = (v = 1) => { const n = two(ctx.createGain()); n.gain.value = v; return n; };
     const f = (type: BiquadFilterType, freq: number, q = 0.7) => { const n = two(ctx.createBiquadFilter()); n.type = type; n.frequency.value = freq; n.Q.value = q; return n; };
+    const wetBus = g();
     this.reverbIn = g(); this.delayIn = g(); this.music = g(); this.other = g(); this.duck = g(); this.sum = g(); this.duckEq = f('peaking', 2600, 0.6);
     const ret = g(0.9), rhp = f('highpass', 160, 0.5);
     this.conv = two(ctx.createConvolver()); this.wet = ret;
-    this.reverbIn.connect(rhp).connect(this.conv).connect(ret).connect(this.music);
+    this.reverbIn.connect(rhp).connect(this.conv).connect(ret).connect(wetBus);
     // Ping-Pong-Delay im Tempo. Die Schleife hat genau einen Ausgang (echo): Bei zweien wählt der Browser die Rechenreihenfolge
     // zufällig und die Echos sitzen von Export zu Export um 2,7 ms anders
     this.dL = two(ctx.createDelay(2)); this.dR = two(ctx.createDelay(2)); this.dLoop = two(ctx.createDelay(4));
     const echo = g(), fb = g(0.42), dhp = f('highpass', 320), dlp = f('lowpass', 4200), pl = two(ctx.createStereoPanner()), pr = two(ctx.createStereoPanner());
     pl.pan.value = -0.75; pr.pan.value = 0.75;
     this.delayIn.connect(dhp).connect(dlp).connect(echo); echo.connect(this.dLoop).connect(fb).connect(echo); echo.connect(this.dL).connect(this.dR);
-    this.dL.connect(pl).connect(this.music); this.dR.connect(pr).connect(this.music);
+    this.dL.connect(pl).connect(wetBus); this.dR.connect(pr).connect(wetBus);
     const dr = g(0.12); this.dR.connect(dr).connect(this.reverbIn);
-    this.music.connect(this.duckEq).connect(this.duck).connect(this.sum); this.other.connect(this.sum);
+    const back = g(); this.hands = new Hands(ctx, g, f, two, this.music, wetBus, back, this.delayIn, this.reverbIn);
+    back.connect(this.duckEq).connect(this.duck).connect(this.sum); this.other.connect(this.sum);
     this.tLow = f('lowshelf', 180); this.tHigh = f('highshelf', 4500); this.glue = ctx.createDynamicsCompressor(); this.glueGain = g(); this.master = g();
     this.glue.knee.value = 0; this.glue.attack.value = 0.012; this.glue.release.value = 0.16;
     // Bass in die Mitte: Die Seiten verlieren alles unter 110 Hz, so bleibt der Tiefton überall stabil
@@ -164,42 +223,49 @@ export class Rig {
 
   private notes(strip: Strip, s: Span) {
     const { clip, track } = s, k0 = clip.loop ? Math.floor((s.from - s.origin) / clip.len) : 0, k1 = clip.loop ? Math.floor((s.to - s.origin - 1e-9) / clip.len) : 0, real = !track.sample && !!SAMPLED[track.preset] && !SAMPLED[track.preset].end;
+    const base = s.place ? s.place.start : 0, amt = this.project.swing, groove = this.project.groove ?? 'swing', drums = track.kind === 'drums';
     for (let k = Math.max(0, k0); k <= k1; k++) for (const n of clip.notes ?? []) {
       if (n.s >= clip.len) continue;
       const b = s.origin + k * clip.len + n.s;
       if (b < s.from - 1e-9 || b >= s.to - 1e-9 || b >= s.stop - 1e-9) continue;
-      const six = Math.round(n.s * 4), sw = Math.abs(n.s * 4 - six) < 0.05 && six % 2 ? this.project.swing * 0.125 : 0;
-      this.hit(strip, track, n.p, n.v, this.timeOf(b + sw) + (real ? loose(b, n.p) : 0), (Math.min(n.l, s.stop - b, clip.len - n.s) * 60) / this.bpm);
+      if (n.every && (k % n.every[1]) + 1 !== n.every[0]) continue;
+      if (n.prob !== undefined && dice(base + k * clip.len + n.s, n.p) >= n.prob) continue;
+      const [sw, gv] = grooveAt(groove, amt, n.s, n.p, drums && n.p === 36), len = Math.min(n.l, s.stop - b, clip.len - n.s), R = clamp(Math.round(n.rep ?? 1), 1, 8), each = len / R, sl = n.slope ?? 0;
+      for (let i = 0; i < R; i++) {
+        const x = R > 1 ? i / (R - 1) : 0, v = clamp(n.v * gv * (sl >= 0 ? 1 - sl * (1 - x) * 0.8 : 1 + sl * x * 0.8), 0.02, 1);
+        this.hit(strip, track, n.p, v, Math.max(0, this.timeOf(b + (n.off ?? 0) + sw + i * each) + (real ? loose(b, n.p) : 0)), (each * 60) / this.bpm, n);
+      }
     }
   }
 
   /** Eine Note auf einer Spur: Drum-Pad, Sampler oder Synth. */
-  hit(strip: Strip, track: Track, pitch: number, vel: number, t: number, dur: number): VoiceHandle | null {
-    const turn = strip.turns.get(pitch) ?? Math.abs(Math.round(pitch * 7)) % 5;
+  hit(strip: Strip, track: Track, pitch: number, vel: number, t: number, dur: number, x: Extra = {}): VoiceHandle | null {
+    const mac = x.m ? { ...track.macros, ...x.m } : track.macros, turn = strip.turns.get(pitch) ?? Math.abs(Math.round(pitch * 7)) % 5;
     strip.turns.set(pitch, turn + 1);
     if (track.kind === 'drums') {
       const own = track.pads[pitch], real = own ? null : kitHit(track.preset, pitch, vel, turn), buf = own ? getBuffer(own) : (real?.buf ?? drumBuffer(this.ctx, SAMPLED_KITS[track.preset]?.base ?? track.preset, pitch));
       if (pitch === 36) this.pumpAt(t);
       if (!buf) return null;
-      const [mg, mp] = PAD_MIX[pitch] ?? [0.6, 0], v = this.sample(strip.input, buf, t, 0, buf.duration, 1, (0.18 + 0.82 * vel ** 1.5) * mg * (real?.gain ?? 1), mp);
+      const [mg, mp] = PAD_MIX[pitch] ?? [0.6, 0], rate = 2 ** (((mac.tune ?? 0.5) - 0.5) * 2 + (x.tune ?? 0) / 12), full = buf.duration / rate, dec = mac.dec ?? 1;
+      const dur = dec < 0.98 ? Math.max(0.02, Math.min(full, (pitch === 36 ? 0.5 : 0.7) * 2 ** ((dec - 1) * 6))) : full, v = this.sample(strip.input, buf, t, 0, dur, rate, (0.18 + 0.82 * vel ** 1.5) * mg * (real?.gain ?? 1), mp, 0, dec < 0.98 ? dur * 0.7 : 0.004);
       if (pitch === 42 || pitch === 46) { strip.hat?.stop(t); strip.hat = pitch === 46 ? v : null; }
       strip.voices.push(v);
       return v;
     }
     if (!track.sample && SAMPLED[track.preset]) {
-      const v = playSampled(this.ctx, strip.input, track.preset, track.macros, pitch, vel, t, dur, turn);
+      const v = playSampled(this.ctx, strip.input, track.preset, mac, pitch, vel, t, dur, turn, x.gl);
       if (v) strip.voices.push(v);
       return v;
     }
     let v: VoiceHandle;
     if (track.sample && getBuffer(track.sample.asset)) {
-      const b = getBuffer(track.sample.asset)!, rate = 2 ** ((pitch - track.sample.root) / 12), rel = 0.04 * 2 ** (((track.macros.rel ?? 0.5) - 0.5) * 8), atk = 0.002 + Math.max(0, (track.macros.atk ?? 0.5) - 0.5) * 0.8;
+      const b = getBuffer(track.sample.asset)!, rate = 2 ** ((pitch - track.sample.root) / 12), rel = 0.04 * 2 ** (((mac.rel ?? 0.5) - 0.5) * 8), atk = 0.002 + Math.max(0, (mac.atk ?? 0.5) - 0.5) * 0.8;
       v = this.sample(strip.input, b, t, 0, Math.min(dur + rel, b.duration / rate), rate, vel * 0.8, 0, atk, rel);
     } else {
       const patch = PATCHES[track.preset] ?? PATCHES['keys-rhodes'];
       const legato = patch.mono && strip.last && strip.last.end > t - 0.005 ? strip.last : null;
       if (legato) legato.v.stop(t);
-      v = playVoice(this.ctx, strip.input, patch, track.macros, pitch, vel, t, dur, legato?.pitch);
+      v = playVoice(this.ctx, strip.input, patch, mac, pitch, vel, t, dur, x.gl ? pitch + x.gl : patch.glide ? legato?.pitch : undefined);
       strip.last = { pitch, end: t + dur, v };
     }
     strip.voices.push(v);
@@ -263,12 +329,24 @@ export class Rig {
   }
 
   stopAll(t = this.ctx.currentTime) {
+    this.hands.reset(t);
     this.strips.forEach((s) => s.stopAll(t));
     for (const [p, v] of [[this.duck.gain, 1], [this.duckEq.gain, 0]] as const) { p.cancelScheduledValues(t); p.setTargetAtTime(v, t, 0.05); }
   }
 
+  /** Plant die Griffe, die zwischen `from` und `to` (Beats des Zeitbezugs) beginnen. `songOff` = Song-Beat minus Zeitbezug. */
+  moves(p: Project, from: number, to: number, songOff = 0, first = false, stop = Infinity) {
+    for (const m of p.moves ?? []) {
+      const a = m.start - songOff, e = Math.min(a + m.len, stop), at = Math.max(a, from), over = m.over ?? MOVES[m.kind].over;
+      if (e <= from + 1e-6 || a >= to - 1e-9 || (a < from - 1e-9 && !first)) continue;
+      if (at > a + 1e-6 && ['eighth', 'sixteenth', 'brake'].includes(m.kind)) continue; // mitten hinein ergibt keinen Sinn
+      this.hands.on(m.kind, Math.max(0, this.timeOf(at)), (over * 60) / this.bpm, 60 / this.bpm, over > 0 ? clamp((at - a) / over, 0, 1) : 1, this.timeOf(e));
+    }
+  }
+
   /** Plant einen Ausschnitt des Arrangements (für den Export). */
   range(p: Project, from: number, to: number) {
+    this.moves(p, from, to, 0, from <= 1e-9);
     for (const track of p.tracks) for (const pl of p.arr) {
       if (pl.track !== track.id || pl.start + pl.len <= from + 1e-9 || pl.start >= to - 1e-9) continue;
       this.schedule({ track, clip: pl.clip, origin: pl.start - (pl.shift ?? 0), from: Math.max(pl.start, from), to: Math.min(pl.start + pl.len, to), stop: pl.start + pl.len, first: pl.start >= from - 1e-9, place: pl });

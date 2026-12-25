@@ -1,7 +1,18 @@
 /** Datenmodell. Musik wird in Beats gerechnet, Bild (Marker, Video) in Sekunden. */
 export type Id = string;
 
-export interface Note { p: number; s: number; l: number; v: number } // Tonhöhe, Start, Länge (Beats), Stärke 0..1
+/** Tonhöhe, Start, Länge (Beats), Stärke 0..1. Die Zusätze machen aus einem kurzen Muster eines, das sich über viele Takte verändert. */
+export interface Note {
+  p: number; s: number; l: number; v: number;
+  rep?: number; // Wiederholen: so oft schnell hintereinander (2 bis 8)
+  slope?: number; // Wiederholungen werden lauter (bis 1) oder leiser (bis -1)
+  prob?: number; // Chance 0..1, dass der Schlag kommt
+  every?: [number, number]; // [2, 4] = nur in der zweiten von je vier Runden
+  off?: number; // vor (-) oder hinter (+) dem Raster, in Beats
+  gl?: number; // Gleiten: beginnt so viele Halbtöne daneben und rutscht auf den Ton
+  tune?: number; // Schlagzeug: Tonhöhe in Halbtönen
+  m?: Record<string, number>; // Klangregler nur für diesen Schritt
+}
 
 export interface AudioRef {
   asset: Id;
@@ -15,7 +26,10 @@ export interface AudioRef {
   fadeOut: number;
 }
 
-export interface Clip { id: Id; name: string; color: number; len: number; loop: boolean; notes?: Note[]; audio?: AudioRef }
+export interface Clip {
+  id: Id; name: string; color: number; len: number; loop: boolean; notes?: Note[]; audio?: AudioRef;
+  of?: string; // gehört zu diesem Muster (sonst zählt der Name): Änderungen am Muster wandern im Arrangement mit
+}
 
 /** Ein Clip an einer Stelle im Arrangement. Ist `len` länger als der Clip, wird er wiederholt. */
 export interface Placement {
@@ -45,6 +59,9 @@ export interface VideoRef { asset: Id; name: string; dur: number; offset: number
 export type Source = 'spotwerk' | 'cc0' | 'import' | 'elevenlabs' | 'artlist' | 'video';
 export interface AssetMeta { id: Id; name: string; source: Source; license: string; url?: string; dur: number; bpm?: number; prompt?: string; builtin?: string }
 
+/** Live-Griff auf die ganze Musik, z. B. „Bass raus" vor dem Höhepunkt. Sprache und Effekte bleiben unberührt. */
+export interface Move { id: Id; kind: MoveId; start: number; len: number; over?: number } // over: Beats, bis eine Fahrt am Ziel ist
+
 export interface Project {
   version: 1; name: string; bpm: number; swing: number; root: number; scale: ScaleId; length: number;
   tracks: Track[]; scenes: string[]; arr: Placement[]; markers: Marker[]; video: VideoRef | null;
@@ -52,6 +69,7 @@ export interface Project {
   master: { vol: number; glue: number; tone: number; target: TargetId; duck: number; space?: SpaceId };
   loop: { on: boolean; start: number; end: number };
   style: string; seed: number;
+  groove?: GrooveId; moves?: Move[];
 }
 
 export const SCALES = {
@@ -64,6 +82,41 @@ export const SCALES = {
 export type ScaleId = keyof typeof SCALES;
 export const NOTES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'H'];
 export const noteName = (p: number) => NOTES[((p % 12) + 12) % 12] + (Math.floor(p / 12) - 1);
+
+/** Griffe, die man gedrückt hält oder ins Arrangement schreibt. */
+export const MOVES = {
+  low: { name: 'Bass raus', hint: 'Nimmt alles Tiefe weg. Kommt es zurück, wirkt der Einsatz doppelt so groß', over: 0 },
+  close: { name: 'Zudrehen', hint: 'Die Musik taucht langsam ab, wie durch eine Wand', over: 8 },
+  rise: { name: 'Hochziehen', hint: 'Dünnt von unten aus und baut Spannung auf', over: 8 },
+  echo: { name: 'Echo-Wurf', hint: 'Wirft die Musik ins Echo, das nach dem Loslassen weiterläuft', over: 1 },
+  wash: { name: 'Weite', hint: 'Lässt alles in den Raum davonschweben', over: 2 },
+  eighth: { name: 'Stottern', hint: 'Wiederholt die letzte Achtel', over: 0 },
+  sixteenth: { name: 'Wirbel', hint: 'Wiederholt das letzte Sechzehntel', over: 0 },
+  brake: { name: 'Bremse', hint: 'Bremst wie ein Plattenspieler bis zum Stillstand', over: 2 },
+} as const;
+export type MoveId = keyof typeof MOVES;
+
+/** Wie sich das Raster bewegt. Die Stärke kommt aus `swing`. Kicks auf dem Schlag bleiben immer gerade. */
+export const GROOVES = {
+  swing: { name: 'Swing', hint: 'Jedes zweite Sechzehntel kommt später: der klassische Drumcomputer-Swing' },
+  jack: { name: 'Jack', hint: 'Ungleicher Swing mit leiseren Zwischenschlägen, funky und federnd' },
+  lean: { name: 'Zurückgelehnt', hint: 'Clap, Hi-Hats und Töne sitzen einen Hauch hinter der Kick' },
+  push: { name: 'Schub', hint: 'Off-Beats kommen etwas früher und kräftiger, das treibt' },
+  hand: { name: 'Handgespielt', hint: 'Kleine Ungenauigkeiten in Zeit und Stärke, wie von echten Händen' },
+} as const;
+export type GrooveId = keyof typeof GROOVES;
+/** Fester Zufall 0..1 aus Zahlen: Was man hört, wird auch genau so exportiert. */
+export const dice = (...n: number[]) => { let x = 0.137; for (const v of n) { x = Math.sin((x + v) * 127.1 + 311.7) * 43758.5453; x -= Math.floor(x); } return x; };
+/** Verschiebung (Beats) und Stärke-Faktor für einen Schlag auf Beat `b`. */
+export function grooveAt(id: GrooveId, a: number, b: number, p: number, kick: boolean): [number, number] {
+  const six = Math.round(b * 4), on = Math.abs(b * 4 - six) < 0.05, k = ((six % 4) + 4) % 4, odd = on && k % 2 === 1;
+  if (a <= 0 || (kick && !odd)) return [0, 1];
+  if (id === 'jack') return odd ? [a * (k === 3 ? 0.14 : 0.1), 1 - a * (k === 1 ? 0.32 : 0.16)] : [0, k === 2 ? 1 + a * 0.08 : 1];
+  if (id === 'lean') return [a * (odd ? 0.1 : 0.026), 1];
+  if (id === 'push') return odd ? [a * 0.05, 1 - a * 0.15] : k === 2 ? [-a * 0.018, 1 + a * 0.14] : [0, 1];
+  if (id === 'hand') return [(odd ? a * 0.045 : 0) + (dice(b, p) - 0.4) * a * 0.034, 1 + (dice(p, b) - 0.5) * a * 0.36];
+  return [odd ? a * 0.125 : 0, 1];
+}
 
 /** Lautheitsziele. TV folgt EBU R128 / R128 s1 (Kurzform). Online-Werte sind übliche Praxis, keine Norm. */
 export const TARGETS = {
@@ -83,7 +136,8 @@ export const SPACES = {
 export type SpaceId = keyof typeof SPACES;
 
 export const COLORS = ['#ff7a5c', '#ffb14a', '#f2d64b', '#a9d65c', '#5fcf9a', '#55c6d9', '#6fa8ff', '#a48bff', '#e58bdc', '#c9b79c'];
-export const LENGTHS = [6, 10, 15, 20, 30, 45, 60, 90];
+export const LENGTHS = [6, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360];
+export const lengthName = (s: number) => (s >= 120 && s % 60 === 0 ? `${s / 60} min` : `${String(s).replace('.', ',')} s`);
 
 export const PADS: { p: number; name: string }[] = [
   { p: 36, name: 'Kick' }, { p: 38, name: 'Snare' }, { p: 39, name: 'Clap' }, { p: 42, name: 'Hi-Hat zu' },

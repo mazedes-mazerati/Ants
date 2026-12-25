@@ -6,7 +6,7 @@ Quellen (beide CC0 1.0, Aufnahmen: Versilian Studios / Sam Gossner u. a.):
 Aufruf: python3 tools/instrumente.py <VCSL-Ordner> <VSCO-2-CE-Ordner> [nur dieses Instrument ...]
 Braucht numpy und ffmpeg. Das Ergebnis liegt im Repo, für die Nutzung von Spotwerk ist das Skript nicht nötig.
 """
-import glob, json, os, re, subprocess, sys
+import functools, glob, json, os, re, subprocess, sys
 from multiprocessing import Pool
 import numpy as np
 
@@ -17,9 +17,11 @@ PC = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 db = lambda x: 10 ** (x / 20)
 
 # ---------- Grundbausteine ----------
-def load(p):
+@functools.lru_cache(maxsize=200)
+def _load(p):
     r = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
     return np.frombuffer(r, np.float32).reshape(-1, 2).astype(np.float64)
+def load(p): return _load(p).copy()
 
 def save(path, x, kbit):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -244,6 +246,121 @@ def kits():
     for k, a in enumerate(('p1', 'p2')):
         g = glob.glob(f'{F}/../Struck Idiophones/Hand Chimes/sus_C6*'); add('soft', 56, 1, k, nrm(fade(verb(fit(shot(sorted(g)[0]), 0.9), 0.6, -20, 1.3), 0, 0.8)), 0)
     return out
+def kick(f0, f1, drop, dec, hold, click, drive, n, body=None):
+    """Kick wie im Drumcomputer: Sinus mit zweistufigem Tonhöhenfall, kurzer Klick, Sättigung. body = echte Trommel darunter."""
+    t = np.arange(int(n * SR)) / SR; f = f1 + (f0 - f1) * (0.72 * np.exp(-t / drop) + 0.28 * np.exp(-t / (drop * 3.6))); ph = 2 * np.pi * np.cumsum(f) / SR; e = np.where(t < hold, 1, np.exp(-(t - hold) / dec)); y = np.tanh(np.sin(ph) * e * (1 + drive * 4)) / np.tanh(1 + drive * 4)
+    r = np.random.default_rng(4); c = r.standard_normal(len(t)) * np.exp(-t / 0.0028) + 2.2 * np.exp(-t / 0.0006); c = eq(np.stack([c, c], 1), (20, -40), (900, -14), (2600, 0), (6500, 0), (14000, -12)); c /= np.abs(c).max(); x = np.stack([y, y], 1) + c * click
+    if body is not None: x = x + nrm(fit(body, n)) * 0.16
+    return nrm(fade(np.tanh(x * 1.25) / np.tanh(1.25), 0, n * 0.35))
+def crush(x, bits, rate):
+    """Grobe Digitalisierung wie in frühen Drumcomputern und Samplern (mit Kompandierung, daher kein Rauschteppich)."""
+    x = nrm(x); step = SR / rate; i = (np.floor(np.arange(len(x)) / step) * step).astype(int); y = x[np.minimum(i, len(x) - 1)]; k = 2 ** (bits - 1); c = np.sign(y) * np.log1p(40 * np.abs(y)) / np.log(41); c = np.round(c * k) / k; return np.sign(c) * (np.expm1(np.abs(c) * np.log(41)) / 40)
+def tight(x, dec, hold=0.004, snap=0.0):
+    t = np.arange(len(x)) / SR; return x * (np.where(t < hold, 1, np.exp(-(t - hold) / dec)) + snap * np.exp(-t / 0.006))[:, None]
+def late(x, thr=-14, pre=0.006): return x[max(0, onset(x, thr) - int(pre * SR)):]  # langsam anrollende Geräusche auf den Schlag ziehen
+def club_kits(only):
+    clap = lambda i: nrm(shot(f'{P}/Claps/Clap_rr{i}.wav')); solo = lambda i: nrm(shot(f'{P}/Claps/SoloClap_vl{i}.wav')); hat = lambda a, i: shot(f'{P}/Hi-Hat Cymbal/HiHat_{a}_rr{i}_Mid.wav'); shk = lambda a, i: late(load(f'{P}/Shaker, Small/Mid_{a}_rr{i}.wav')); big = lambda a, i: late(load(f'{P}/Shaker, Large/LShaker_{a}_rr{i}_Mid.wav'), -9)
+    fr = lambda s, a, v, i: nrm(shot(f'{M}/Frame Drum/HDrum{s}_{a}_v{v}_rr{i}_Sum.wav')); cj = lambda h, v, i: nrm(shot(f'{P}/Cajon/Cajon_hit{h}_{v}_rr{i}.wav')); cy = lambda a: shot(f'{P}/Suspended Cymbal 1/susCymb1_hit_{a}.wav', -36); wb = lambda a: nrm(shot(f'{P}/Woodblock/wood_click{a}.wav')); cl = lambda n, v: nrm(shot(f'{P}/Claves/Claves{n}_Hit_v{v}_rr1_Mid.wav')); tom = lambda n, L, v, i: nrm(shot(f'{M}/Tom {n}/Stick/Tom{L}_HitS_v{v}_rr{i}_Mid.wav')); sn = lambda a, v, i: nrm(shot(f'{M}/Snare Drum, Modern 1/Snare2_{a}_v{v}_rr{i}_Mid.wav'))
+    out = []; add = lambda *a: out.append((*a, 0)) if a[0] == only else None; up = lambda x, st: resample(x, 2 ** (st / 12))
+    H = ((20, -60), (900, -40), (3500, -12), (6500, 0), (11000, 1), (16000, -2)); room = lambda x, wet=-24, n=0.5, dec=0.16: verb(x, dec, wet, n)
+    noise = lambda n, seed: np.random.default_rng(seed).standard_normal((int(n * SR), 2))
+    def burst(i, n=0.42):  # Clap: Rauschstöße des Drumcomputers unter echten Händen
+        t = np.arange(int(n * SR)) / SR; e = sum(np.where(t >= d, np.exp(-(t - d) / 0.005), 0) for d in (0, 0.011, 0.0215)) + 0.8 * np.where(t >= 0.03, np.exp(-(t - 0.03) / 0.07), 0); return nrm(eq(noise(n, 40 + i) * e[:, None], (20, -50), (500, -24), (950, 0), (1700, 1), (4000, -6), (12000, -10)))
+    for i in (1, 2):
+        k = i - 1
+        # Club: das klassische House-Set. Echte Becken, straff und grob digitalisiert
+        add('club', 36, 1, k, kick(248 + i, 50.5, 0.0145, 0.078, 0.05, 0.34, 0.3, 0.5))
+        add('club', 38, 1, k, nrm(room(tight(eq(fit(sn('HitSN', 6, i), 0.34), (20, -40), (150, -9), (230, -1), (1000, 0), (5000, 4), (12000, 3)), 0.075, 0.012, 0.3) + tight(eq(noise(0.34, 60 + i), (20, -50), (900, -14), (3500, 0), (9000, 0)), 0.075) * 0.3, -25)))
+        add('club', 38, 0, k, nrm(tight(eq(fit(sn('HitSN', 3, i), 0.2), (20, -40), (180, -4), (1200, 0), (6000, -2)), 0.035)))
+        add('club', 42, 1, k, nrm(tight(eq(crush(fit(hat('HitC_v4', i), 0.16), 7, 32000), *H), 0.027, 0.004, 0.5))); add('club', 42, 0, k, nrm(tight(eq(crush(fit(hat('HitC_v2', i), 0.12), 7, 32000), *H), 0.018, 0.003, 0.3)))
+        add('club', 46, 1, k, nrm(fade(tight(eq(crush(fit(hat('HitO', i), 0.5), 7, 32000), *H), 0.16, 0.05, 0.25), 0, 0.12)))
+        add('club', 45, 1, k, nrm(room(tight(up(fit(tom(1, 'H', 4, i), 0.6), 2), 0.14, 0.02), -26, 0.7)))
+        add('club', 70, 1, k, nrm(fade(eq(shk('ShakerHighFaster_Down', i)[:int(.2 * SR)], (20, -60), (1200, -24), (5000, 0), (12000, 2)), 0.003, 0.07))); add('club', 70, 0, k, nrm(fade(eq(shk('ShakerHighFaster_Up', i)[:int(.18 * SR)], (20, -60), (1200, -24), (5000, 0), (12000, 1)), 0.003, 0.07)))
+        # Deep: rund, dunkel, nah, mit Fingern und Holz
+        add('deep', 36, 1, k, kick(168 + i, 47.5, 0.02, 0.105, 0.05, 0.1, 0.16, 0.62, eq(cj(1, 'mp', i), (20, -10), (90, 0), (400, -8), (2000, -14), (9000, -30))))
+        add('deep', 38, 1, k, nrm(room(eq(fit(sn('stick', 1, i), 0.25), (20, -40), (250, -4), (900, 0), (4000, -5), (12000, -12)), -21, 0.6, 0.22))); add('deep', 38, 0, k, nrm(eq(fit(sn('taps', 4, i), 0.2), (20, -40), (200, -3), (1500, 0), (6000, -8))))
+        add('deep', 42, 1, k, nrm(tight(eq(crush(fit(hat('HitC_v2', i), 0.16), 9, 26000), (20, -60), (1200, -24), (4500, -2), (8000, 0), (13000, -8)), 0.032, 0.004, 0.2))); add('deep', 42, 0, k, nrm(tight(eq(fit(hat('HitC_v1', i), 0.12), (20, -60), (1200, -24), (4500, -2), (8000, 0), (13000, -8)), 0.02)))
+        add('deep', 46, 1, k, nrm(fade(tight(eq(crush(fit(hat('HitLoose', i), 0.5), 9, 26000), (20, -60), (1200, -26), (4500, -3), (8000, 0), (13000, -7)), 0.13, 0.04), 0, 0.12)))
+        add('deep', 45, 1, k, nrm(room(tight(up(fit(fr('S', 'HitMuted', 3, i), 0.5), 5), 0.13, 0.02), -23, 0.7, 0.2))); add('deep', 70, 1, k, nrm(fade(eq(shk('ShakerLowFaster_Down', i)[:int(.22 * SR)], (20, -60), (800, -20), (4000, 0), (12000, -3)), 0.004, 0.09))); add('deep', 70, 0, k, nrm(fade(eq(shk('ShakerLowFaster_Up', i)[:int(.2 * SR)], (20, -60), (800, -20), (4000, 0), (12000, -4)), 0.004, 0.09)))
+        # Tech: kurz und hart, damit der Bass Platz hat
+        add('tech', 36, 1, k, kick(296 + i, 53, 0.0115, 0.05, 0.04, 0.5, 0.55, 0.34))
+        add('tech', 38, 1, k, nrm(room(tight(eq(fit(sn('HitSN', 7, i), 0.26), (20, -46), (180, -14), (320, -4), (1500, 2), (6000, 5)), 0.045, 0.01, 0.4) + tight(eq(noise(0.26, 80 + i), (20, -50), (1200, -10), (4500, 0), (10000, 0)), 0.05) * 0.24, -27))); add('tech', 38, 0, k, nrm(tight(eq(fit(sn('HitSN', 5, i), 0.16), (20, -40), (220, -4), (2000, 0), (7000, 0)), 0.026)))
+        add('tech', 42, 1, k, nrm(tight(eq(crush(fit(hat('HitC_v4', i), 0.1), 6, 30000), (20, -60), (1500, -30), (6000, -2), (9000, 1), (15000, 1)), 0.016, 0.003, 0.7))); add('tech', 42, 0, k, nrm(tight(eq(crush(fit(hat('HitC_v3', i), 0.08), 6, 30000), (20, -60), (1500, -30), (6000, -2), (9000, 1), (15000, 0)), 0.011)))
+        add('tech', 46, 1, k, nrm(fade(tight(eq(crush(fit(hat('HitO', i), 0.36), 6, 30000), (20, -60), (1500, -30), (5500, -2), (9000, 1), (15000, 1)), 0.105, 0.05, 0.3), 0, 0.1)))
+        add('tech', 45, 1, k, nrm(tight(up(np.tanh(fit(tom(2, 'L', 4, i), 0.5) * 2), 4), 0.09, 0.02))); add('tech', 70, 1, k, nrm(fade(eq(big('Shake1D', i + 1)[:int(.16 * SR)], (20, -60), (1500, -24), (6000, 0), (13000, 2)), 0.003, 0.06))); add('tech', 70, 0, k, nrm(fade(eq(shk('ShakerHighFaster_Up', i)[:int(.14 * SR)], (20, -60), (1500, -24), (6000, 0), (13000, 1)), 0.003, 0.06)))
+        # Afro: Hände, Fell und Holz über einer warmen Kick
+        add('afro', 36, 1, k, kick(196 + i, 48.5, 0.018, 0.092, 0.05, 0.14, 0.24, 0.58, eq(fr('L', 'HitMuted', 3, i), (20, -8), (90, 0), (500, -6), (3000, -12), (9000, -24))))
+        add('afro', 38, 1, k, nrm(room(tight(nrm(eq(fit(cj(1, 'fff', i), 0.4), (20, -40), (150, -14), (400, 0), (3000, 3), (9000, 2))) + 0.6 * nrm(fit(up(shot(f'{M}/Frame Drum/HDrumS_Hand_v1_rr1_Sum.wav'), 1 + i), 0.4)), 0.09, 0.012, 0.2), -23, 0.6))); add('afro', 38, 0, k, nrm(tight(eq(fit(cj(1, 'mp', i), 0.3), (20, -40), (180, -10), (500, 0), (4000, 2)), 0.04)))
+        add('afro', 42, 1, k, nrm(tight(eq(fit(hat('HitC_v3', i), 0.14), (20, -60), (1500, -24), (5500, -1), (9000, 0), (14000, -4)), 0.026, 0.004, 0.2))); add('afro', 42, 0, k, nrm(tight(eq(fit(hat('HitC_v1', i), 0.12), (20, -60), (1500, -24), (5500, -1), (9000, 0), (14000, -5)), 0.018)))
+        add('afro', 46, 1, k, nrm(fade(tight(eq(fit(hat('HitLoose', i), 0.45), (20, -60), (1500, -26), (5500, -2), (9000, 0), (14000, -4)), 0.12, 0.04), 0, 0.12)))
+        add('afro', 45, 1, k, nrm(room(tight(up(fit(fr('S', 'Hit', 3, i), 0.7), 3), 0.2, 0.03), -23, 0.9, 0.24))); add('afro', 45, 0, k, nrm(room(tight(up(fit(fr('S', 'HitMuted', 2, i), 0.5), 6), 0.12, 0.02), -24, 0.7, 0.2)))
+        add('afro', 56, 1, k, nrm(room(tight(eq(up(fit(fr('S', 'HitMuted', 3, i), 0.4), 9), (20, -40), (160, -6), (350, 0), (2500, 3), (9000, 0)), 0.1, 0.012, 0.3), -24, 0.6))); add('afro', 56, 0, k, nrm(tight(eq(up(fit(fr('S', 'HitMuted', 2, i), 0.3), 12), (20, -40), (200, -6), (450, 0), (3000, 2)), 0.06, 0.01)))
+        add('afro', 70, 1, k, nrm(fade(eq(big('Shake1D', i + 1)[:int(.26 * SR)], (20, -60), (900, -18), (4000, 0), (12000, 1)), 0.004, 0.1))); add('afro', 70, 0, k, nrm(fade(eq(big('Shake1U', (1, 4)[k])[:int(.24 * SR)], (20, -60), (900, -18), (4000, 0), (12000, 0)), 0.004, 0.1)))
+    for i in (1, 2, 3):
+        two = lambda d: fit(clap(i), 0.42) * 0.75 + np.roll(fit(clap(i + 3), 0.42), int((d + i * 0.0015) * SR), 0) * 0.55
+        add('club', 39, 1, i - 1, nrm(room(eq(two(0.008), (20, -60), (400, -20), (900, 0), (1800, 1), (6000, 0), (13000, -2)) + burst(i) * 0.6, -20, 0.6, 0.2)))
+        add('deep', 39, 1, i - 1, nrm(room(eq(fit(solo(i + 1), 0.42) + 0.5 * two(0.012), (20, -60), (400, -14), (900, 0), (3000, -2), (9000, -8)), -17, 0.8, 0.3)))
+        add('tech', 39, 1, i - 1, nrm(room(tight(np.tanh((eq(two(0.006), (20, -60), (500, -20), (1100, 0), (2600, 2), (9000, 0)) + burst(i) * 0.9) * 1.6), 0.09, 0.03), -24, 0.45, 0.12)))
+        add('afro', 39, 1, i - 1, nrm(room(eq(two(0.013), (20, -60), (400, -14), (900, 0), (4000, 0), (12000, -4)), -19, 0.7, 0.26)))
+    for k, (v, w) in enumerate((('_f_rr1', 2), ('_f_rr2', 3))):
+        add('club', 37, 1, k, nrm(room(tight(eq(fit(cl(1, w), 0.2), (20, -40), (500, -8), (1700, 0), (6000, -3)), 0.022, 0.003, 0.4), -26, 0.35))); add('deep', 37, 1, k, nrm(room(eq(fit(cl(2, w), 0.25), (20, -40), (500, -6), (2000, -2), (8000, -10)), -20, 0.6, 0.24))); add('tech', 37, 1, k, nrm(tight(eq(fit(cl(1, w), 0.12), (20, -40), (700, -8), (2200, 0), (8000, 0)), 0.014, 0.002, 0.5))); add('afro', 37, 1, k, nrm(room(fit(cl(2, w), 0.35), -22, 0.6, 0.24)))
+        add('club', 56, 1, k, nrm(tight(up(eq(fit(wb(v), 0.2), (20, -40), (300, -6), (900, 0), (5000, -4)), -5), 0.05))); add('deep', 56, 1, k, nrm(room(tight(up(fit(wb(v), 0.25), -8), 0.06), -22, 0.5, 0.2))); add('tech', 56, 1, k, nrm(tight(up(np.tanh(fit(wb(v), 0.15) * 1.8), -3), 0.03)))
+    for kit, ride, q in (('club', 'stick_f1', 7), ('deep', 'bell_pp1', 10), ('tech', 'stick_mp1', 6), ('afro', 'bell_mf1', 10)):
+        add(kit, 51, 1, 0, nrm(fade(tight(eq(crush(fit(cy(ride), 0.8), q, 32000), (20, -60), (700, -26), (3500, -4), (7000, 0), (14000, -2)), 0.22, 0.02, 0.6), 0, 0.3))); add(kit, 49, 1, 0, nrm(fade(eq(crush(fit(cy('f1' if kit != 'deep' else 'mp1'), 2.8), q + 1, 32000), (20, -60), (400, -20), (2500, -3), (7000, 0), (14000, 0)), 0, 2.2)))
+        low = kick(120, 34, 0.12, 0.7, 0.06, 0.1, 0.4, 3.2); add(kit, 60, 1, 0, nrm(fade(verb(low * 0.9 + eq(fit(cy('fff1'), 3.2), (20, -40), (300, -12), (1500, -4), (6000, -8)) * 0.35, 1.2, -20, 3.4, hi=3000), 0, 2)))
+    return out
+# ---------- Akkord-Stab: ein eingespielter Moll-Akkord auf einer Taste, wie aus dem alten Sampler ----------
+def grand(q, vl=3):
+    d = pick(glob.glob(f'{V}/Chordophones/Zithers/Grand Piano, Steinway B/Sus/*vl{vl}*'), 0); k = near(d, q); x = load(d[k][0]); c = tune(x, k); x = x[max(0, onset(x, -30) - 48):][:int(3 * SR)]; return nrm(resample(x, 2 ** ((q - k - c / 100) / 12)))
+def fmp(p, layer):  # E-Piano: Aufnahmen eines Yamaha TX81Z, dazu ein leiser Chorus für die Breite
+    d = pick(glob.glob(f'{V}/Electrophones/TX81Z/FM Piano/*_vl{layer + 1}.wav'), 0); x = load(d[p][0]); n = float(np.interp(p, [28, 60, 84, 100], [6, 5, 3.2, 2])); x = x[max(0, onset(x, -44) - 48):][:int(n * SR)]; t = np.arange(len(x)) / SR; y = np.zeros_like(x)
+    for side, ph in ((0, 0), (1, np.pi)):  # zwei gegenläufig schwebende Kopien
+        q = np.arange(len(x)) - (0.009 + 0.0011 * np.sin(2 * np.pi * 0.7 * t + ph)) * SR; y[:, side] = np.interp(q, np.arange(len(x)), x[:, side], left=0)
+    x = eq(x * 0.8 + y * 0.42, (20, -30), (45, -6), (110, 0), (350, 1), (1200, 0), (3500, -1), (8000, -2), (15000, -8)); return emit('fmp', f'{p}-{layer}', fade(x, 0.0005, n * 0.45), dict(p=p, v=layer), LEV, (0, 0.8), 144)
+def reed(p):  # Orgel: echte Pfeifen, 8 und 4 Fuß, mit kurzem hölzernem Anschlag wie bei der alten House-Orgel
+    a, b = (pick(glob.glob(f"{V}/Aerophones/Edge-blown Aerophones/Renaissance Organ/{k}'/*.wav"), u) for k, u in (('8', 1), ('4', 2)))
+    def pipe(d, q, g): k = near(d, q); x = load(d[k][0]); c = tune(x, k); x = x[onset(x, -12):]; y = resample(x, 2 ** ((q - k - c / 100) / 12)); return fit(y * db(-20 - loud(y, 0.2, 2)), 4.2) * db(g)
+    x = pipe(a, p, 0) + pipe(b, p + 12, -6) + pipe(b, p + 19, -13); t = np.arange(len(x)) / SR; f = 440 * 2 ** ((p - 69) / 12)
+    tick = nrm(shot(f'{P}/Woodblock/wood_click_mp.wav'))[:int(0.03 * SR)]; x[:len(tick)] += tick * np.linspace(1, 0, len(tick))[:, None] * np.abs(x).max() * 0.35; x += (np.sin(2 * np.pi * f / 2 * t) * np.abs(x).max() * 0.16)[:, None]
+    x, s, e = loop(fade(np.tanh(nrm(x) * 1.3), 0.002), 1.0, 4.0, 0.6); x = eq(x, (20, -30), (60, -4), (120, 0), (900, 1), (3000, 0), (8000, -5)); return emit('orgel', f'{p}', x, dict(p=p, v=0, a=round(s, 4), b=round(e, 4)), LEV, (0.1, 2), 144)
+def mbira(f):
+    p = midi_of(f, 1); x = load(f); c = tune(x, p); x = x[max(0, onset(x, -26) - 48):][:int(1.7 * SR)]; m = x.mean(1, keepdims=True); return emit('kalimba', f'{p}-{re.search("_k([0-9]+)", f)[1]}', fade(eq(m * 0.65 + x * 0.35, (20, -40), (150, -8), (300, 0), (1200, 1), (5000, -2), (12000, -8)), 0.0005, 0.9), dict(p=p, v=0, t=round(c, 1)), LEV, (0, 0.5), 144)
+BASS = {  # Wellen (Sägezahn, Rechteck, Rechteck eine Oktave tiefer, Sinus), Filter (Hz, Oktaven, Zeit, Resonanz), Sättigung, Ausklang auf Pegel
+    'bass-rund': dict(w=(0.12, 0.3, 0.0, 0.9), cut=(270, 1.5, 0.09, 0.5), key=0.5, drive=1.3, amp=(0.35, 0.62)),
+    'bass-fett': dict(w=(0.75, 0.3, 0.45, 0.35), cut=(275, 2.7, 0.08, 1.4), key=0.35, drive=1.9, amp=(0.22, 0.5)),
+    'bass-tech': dict(w=(1.0, 0.0, 0.3, 0.5), cut=(250, 3.1, 0.05, 2.1), key=0.3, drive=2.4, amp=(0.12, 0.35)) }
+def ladder(kind):
+    """Analoger Bass: Schwingkreise durch ein rückgekoppeltes Vierpolfilter mit Röhrensättigung, vierfach überabgetastet gerechnet."""
+    c = BASS[kind]; ps = np.array([p for p in range(26, 55, 2) for _ in (0, 1)]); ly = np.array([v for _ in range(26, 55, 2) for v in (0, 1)]); OS = 4; fs = SR * OS; n = int(1.9 * fs); f = 440 * 2 ** ((ps - 69) / 12); r = np.random.default_rng(11); ph = np.zeros(len(ps)); st = np.zeros((4, len(ps))); out = np.zeros((n // OS, len(ps))); acc = np.zeros(len(ps))
+    base, octs, dec, k = c['cut']; base = base * (f / 65.4) ** c['key']; octs = octs * (0.62 + 0.38 * ly); w = c['w']; d = c['drive']; th = np.zeros((4, len(ps))); drift = 1 + 0.0004 * np.sin(np.arange(n // 64 + 1)[:, None] * 0.0021 + r.uniform(0, 6, len(ps)))
+    for i in range(n):
+        if i % 16 == 0: g = 1 - np.exp(-2 * np.pi * np.minimum(base * 2 ** (octs * np.exp(-i / fs / dec)), 14000) / fs)
+        ph += f / fs * drift[i >> 6]; q = ph % 1.0; half = (ph * 0.5) % 1.0
+        x = w[0] * (1 - 2 * q) + w[1] * np.where(q < 0.46, 0.8, -0.8) + w[2] * np.where(half < 0.5, 0.7, -0.7) + w[3] * np.sin(2 * np.pi * q)
+        u = np.tanh(d * 0.7 * x - k * st[3]); st[0] += g * (u - th[0]); th[0] = np.tanh(st[0]); st[1] += g * (th[0] - th[1]); th[1] = np.tanh(st[1]); st[2] += g * (th[1] - th[2]); th[2] = np.tanh(st[2]); st[3] += g * (th[2] - np.tanh(st[3])); acc += st[3]
+        if i % OS == OS - 1: out[i // OS] = acc / OS; acc[:] = 0
+    t = np.arange(len(out)) / SR; a, sus = c['amp']; e = sus + (1 - sus) * np.exp(-t / a); z = []
+    for j, p in enumerate(ps):
+        y = out[:, j] * e * np.minimum(1, t / 0.0012); y = np.tanh(y / np.abs(y).max() * 1.3); x = np.stack([y, y], 1); x = eq(x, (18, -30), (28, -6), (40, 0), (200, 0), (1500, 1), (9000, -3)); x, s, b = loop(x, 0.9, 1.75, 0.35); z.append(emit(kind, f'{p}-{ly[j]}', x, dict(p=int(p), v=int(ly[j]), a=round(s, 4), b=round(b, 4)), LEV, (0, 0.4), 144))
+    return z
+def vinyl(_):  # Plattenknistern: Staub, Kratzer, Laufrauschen
+    r = np.random.default_rng(33); n = 12 * SR; x = eq(r.standard_normal((n, 2)), (20, -14), (60, -4), (200, -14), (1000, -16), (4000, -12), (9000, -16), (16000, -26)) * 0.010
+    for _ in range(520): i = int(r.uniform(0, n - 400)); L = int(r.uniform(6, 60)); a = 0.02 * r.pareto(2.2) + 0.012; b = r.standard_normal(L) * np.exp(-np.arange(L) / (L / 4)); x[i:i + L] += (b * min(a, 0.35))[:, None] * np.array([r.uniform(0.4, 1), r.uniform(0.4, 1)])
+    y = eq(np.concatenate([x, x]), (20, -30), (120, -10), (700, -3), (2500, 0), (7000, -1), (13000, -10))[n // 2:n // 2 + n]; return emit('vinyl', '60', np.concatenate([y, y[:SR // 50]]), dict(p=60, v=0, a=0, b=round(n / SR, 4)), LEV - 6, (0, 11), 112)
+def stab(p, v):
+    n = int(1.6 * SR); y = np.zeros((n, 2)); t = np.arange(n) / SR; r = np.random.default_rng(p)
+    for k, (iv, g) in enumerate(((0, 0.8), (7, 0.7), (10, 0.75), (14, 0.8), (15, 0.7))):
+        q = p + iv; f = 440 * 2 ** ((q - 69) / 12); g1 = fit(grand(q, 3 + v), 1.6) * 0.8
+        for side, det in ((0, -5), (1, 5)):  # dazu ein schwebender Analog-Ton, der den Körper gibt
+            w = f * 2 ** (det / 1200); o = sum(np.sin(2 * np.pi * w * h * t + r.uniform(0, 6)) / h for h in range(1, max(2, int(6000 / w)))); g1[:, side] += o * 0.2
+        y += np.roll(g1, int(k * 0.0012 * SR), 0) * g
+    y = nrm(y); lo, hi = (1500, 420) if v else (850, 330); out = np.zeros_like(y); w = 1024; win = np.hanning(w)[:, None]; fq = np.fft.rfftfreq(w, 1 / SR)
+    for o in range(0, n - w, w // 4):  # Filter schließt sich nach dem Anschlag
+        cut = hi + (lo * 2.6 - hi) * np.exp(-(o / SR) / 0.11); H = 1 / np.sqrt(1 + (fq / cut) ** 4); out[o:o + w] += np.fft.irfft(np.fft.rfft(y[o:o + w] * win, axis=0) * H[:, None], w, axis=0) * win / 1.5
+    e = np.where(t < 0.16, 1, np.exp(-(t - 0.16) / 0.3)); a = np.minimum(1, t / 0.0015); x = crush(np.tanh(nrm(out) * 1.5) * (e * a)[:, None], 11, 32000)
+    return emit('stab', f'{p}-{v}', fade(eq(x, (20, -30), (90, -6), (180, 0), (3000, 0), (9000, -6), (15000, -30)), 0, 0.5), dict(p=p, v=v), LEV, (0, 0.4), 144)
+
+def club_one(k): return [kit_one(a) for a in club_kits(k)]
 def kit_one(a):
     kit, pad, v, rr, x, _ = a; e = 10 * np.log10((kweight(x)[:int(0.25 * SR)] ** 2).sum(1).mean() + 1e-12); name = f'{pad}-{v}{"abc"[rr]}'
     save(os.path.join(OUT, f'kit-{kit}', f'{name}.flac'), x * db(-0.5), 0); return f'kit-{kit}', dict(p=pad, v=v, r=rr, f=f'{name}.flac', d=round(len(x) / SR, 3), e=round(e, 1))
@@ -291,6 +408,10 @@ JOBS = {
     'chimes': [(mallet, ('chimes', f, 1, 0, 5.5, ((20, -40), (150, -2), (400, 0), (5000, 0), (12000, -6)))) for f in glob.glob(f'{P}/Hand Chimes/*.wav')],
     'glock': [(mallet, ('glock', f, 1, i, 4.5, ((20, -50), (400, -6), (900, 0), (6000, -3), (12000, -6)))) for i, k in enumerate(('soft', 'medium', 'loud')) for f in glob.glob(f'{P}/Glockenspiel/glock_{k}_*')],
     'cloud-silk': [(cloud, ('silk', p)) for p in range(40, 89, 4)], 'cloud-glass': [(cloud, ('glass', p)) for p in range(52, 93, 4)], 'cloud-haze': [(cloud, ('haze', p)) for p in range(36, 89, 4)],
+    'fmp': [(fmp, (p, v)) for p in range(28, 97, 4) for v in (0, 1, 2)], 'orgel': [(reed, (p,)) for p in range(40, 89, 3)], 'vinyl': [(vinyl, (0,))],
+    'kalimba': [(mbira, (f,)) for f in glob.glob(f'{V}/Idiophones/Plucked Idiophones/Kalimba, Tanzania/*.wav') if midi_of(f, 1) >= 52],
+    **{k: [(ladder, (k,))] for k in BASS},
+    'stab': [(stab, (p, v)) for p in range(41, 72, 2) for v in (0, 1)],
     'reverse': [(rev, (p,)) for p in W2(48, 84)[::2]],
     'swell': [(swell, (i, f, n)) for i, (f, n) in enumerate([(f'{P}/Suspended Cymbal 1/susCymb1_cresc_{s}s.wav', n) for s, n in (('1.5', 1.4), ('2', 2.2), ('4', 3.8), ('7.5', 7))])],
 }
@@ -309,11 +430,16 @@ if __name__ == '__main__':
     with Pool(4) as pool:
         for name, jobs in JOBS.items():
             if only and name not in only: continue
-            index['inst'][name] = sorted(pool.map(run, jobs, 1), key=lambda z: (z['p'], z['v'], z.get('r', 0), z['f'])); print(name, len(jobs), flush=True)
+            index['inst'][name] = sorted([z for y in pool.map(run, jobs, 1) for z in (y if isinstance(y, list) else [y])], key=lambda z: (z['p'], z['v'], z.get('r', 0), z['f'])); print(name, len(jobs), flush=True)
         if not only or 'kits' in only:
-            for k in [k for k in index['inst'] if k.startswith('kit-')]: del index['inst'][k]
+            for k in ('kit-studio', 'kit-soft', 'kit-orch'): index['inst'].pop(k, None)
             for k, z in pool.map(kit_one, kits(), 1): index['inst'].setdefault(k, []).append(z)
             print('kits', flush=True)
+        if not only or 'clubkits' in only:
+            for k in ('kit-club', 'kit-deep', 'kit-tech', 'kit-afro'): index['inst'].pop(k, None)
+            for part in pool.map(club_one, ('club', 'deep', 'tech', 'afro'), 1):
+                for k, z in part: index['inst'].setdefault(k, []).append(z)
+            print('clubkits', flush=True)
         if not only or 'nachstimmen' in only:  # Gruppenklänge erst am fertigen Ergebnis stimmen
             zs = [(i, z) for i in ('strings', 'horns', 'spic', 'pizz', 'cloud-silk', 'cloud-glass', 'cloud-haze') for z in index['inst'].get(i, [])]
             for (_, z), c in zip(zs, pool.map(centre, zs, 4)):

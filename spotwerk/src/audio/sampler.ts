@@ -8,7 +8,8 @@ export interface Zone { p: number; v: number; r?: number; f: string; d: number; 
 interface Index { inst: Record<string, Zone[]>; raum: Record<string, { f: string; g: number; d: number }>; pack?: Record<string, [number, number]> }
 
 export interface Sampled {
-  name: string; cat: 'Tasten' | 'Streicher' | 'Lead' | 'Fläche' | 'Effekt'; hint: string; inst: string;
+  made?: boolean; // vorab gerechnet statt aufgenommen
+  name: string; cat: 'Tasten' | 'Streicher' | 'Lead' | 'Fläche' | 'Bass' | 'Effekt'; hint: string; inst: string;
   gain: number; // dB zur Bezugslautheit
   dyn: number; // dB zwischen leisestem und lautestem Anschlag
   split: number[]; // Anschlagstärken, ab denen die nächste Schicht spielt
@@ -34,11 +35,23 @@ export const SAMPLED: Record<string, Sampled> = {
   'cloud-silk': { name: 'Seide', cat: 'Fläche', hint: 'Klangwolke aus echten Streichern und Horn', inst: 'cloud-silk', gain: 7, dyn: 16, split: [], atk: 0.7, rel: 1.6, soft: 1.5, swell: 2, range: [40, 88] },
   'cloud-glass': { name: 'Glas & Licht', cat: 'Fläche', hint: 'Klangwolke aus gestrichenem Vibraphon, Weingläsern und Chimes', inst: 'cloud-glass', gain: 6, dyn: 16, split: [], atk: 0.9, rel: 2.2, soft: 1.2, swell: 2, range: [52, 92] },
   'cloud-haze': { name: 'Nebel', cat: 'Fläche', hint: 'Eingefrorener Flügelklang, warm und weit', inst: 'cloud-haze', gain: 7, dyn: 16, split: [], atk: 0.8, rel: 2, soft: 1.5, swell: 2, range: [36, 88] },
+  'real-epiano': { name: 'FM-E-Piano', cat: 'Tasten', hint: 'Aufnahmen eines Yamaha TX81Z: das glasige E-Piano aus unzähligen Deep-House-Platten', inst: 'fmp', gain: 9, dyn: 20, split: [0.5, 0.8], atk: 0, rel: 0.4, soft: 1.2, range: [40, 88] },
+  'real-orgel': { name: 'House-Orgel', cat: 'Tasten', hint: 'Echte Orgelpfeifen mit hölzernem Anschlag: kurze Akkorde und Riffs, die durchkommen', inst: 'orgel', gain: 8, dyn: 14, split: [], atk: 0, rel: 0.09, soft: 0.8, range: [41, 86] },
+  'real-stab': { name: 'Akkord-Stab', cat: 'Tasten', hint: 'Ein ganzer Moll-Akkord auf jeder Taste, wie aus dem alten Sampler. Liebt Echo', inst: 'stab', gain: 9, dyn: 18, split: [0.62], atk: 0, rel: 0.16, soft: 1.6, range: [41, 72] },
+  'real-kalimba': { name: 'Kalimba', cat: 'Lead', hint: 'Echte Kalimba aus Tansania: erdig, für Afro House und warme Spots', inst: 'kalimba', gain: 9, dyn: 18, split: [], atk: 0, rel: 0.8, soft: 1, ring: true, range: [54, 90] },
+  'bass-rund': { name: 'Bass, rund', cat: 'Bass', hint: 'Weicher Analogbass mit gesättigtem Filter: Deep House, Soul', inst: 'bass-rund', made: true, gain: 9, dyn: 14, split: [0.7], atk: 0, rel: 0.07, soft: 0.8, range: [28, 52] },
+  'bass-fett': { name: 'Bass, fett', cat: 'Bass', hint: 'Drei Schwingkreise durch ein altes Vierpolfilter: klassischer House', inst: 'bass-fett', made: true, gain: 9, dyn: 14, split: [0.7], atk: 0, rel: 0.06, soft: 0.8, range: [28, 52] },
+  'bass-tech': { name: 'Bass, knackig', cat: 'Bass', hint: 'Kurz, dunkel, mit Biss: Tech House', inst: 'bass-tech', made: true, gain: 9, dyn: 14, split: [0.7], atk: 0, rel: 0.05, soft: 0.8, range: [28, 52] },
+  'fx-vinyl': { name: 'Plattenknistern', cat: 'Effekt', hint: 'Staub und Laufrauschen einer alten Platte, ganz leise darunter', inst: 'vinyl', made: true, gain: 6, dyn: 16, split: [], atk: 0.2, rel: 0.5, range: [60, 60] },
   'fx-reverse': { name: 'Rückwärts-Flügel', cat: 'Effekt', hint: 'Sog, der genau am Notenende ankommt', inst: 'reverse', gain: 8, dyn: 16, split: [], atk: 0.05, rel: 0.02, end: true, range: [48, 84] },
   'fx-swell': { name: 'Beckenschwellung', cat: 'Effekt', hint: 'Echtes Becken, schwillt bis zum Notenende an', inst: 'swell', gain: 6, dyn: 16, split: [], atk: 0.05, rel: 0.03, end: true, range: [60, 60] },
 };
 /** Aufgenommene Drumkits. Pads, die es nicht als Aufnahme gibt, kommen aus dem Ersatz-Kit. */
-export const SAMPLED_KITS: Record<string, { name: string; hint: string; inst: string; base: string }> = {
+export const SAMPLED_KITS: Record<string, { name: string; hint: string; inst: string; base: string; mixed?: boolean }> = {
+  'kit-club': { name: 'Club Kit', hint: 'House, wie er im Club klingt: knackige Kick, echte Becken grob digitalisiert, dichter Clap', inst: 'kit-club', mixed: true, base: 'kit-house' },
+  'kit-deep': { name: 'Deep Kit', hint: 'Rund und dunkel: weiche Kick, Fingerschnippen, warme Hi-Hats', inst: 'kit-deep', mixed: true, base: 'kit-house' },
+  'kit-tech': { name: 'Tech Kit', hint: 'Kurz und hart, damit der Bass Platz hat', inst: 'kit-tech', mixed: true, base: 'kit-techno' },
+  'kit-afro': { name: 'Afro Kit', hint: 'Trommeln, Hände und Holz über einer warmen Kick', inst: 'kit-afro', mixed: true, base: 'kit-house' },
   'kit-studio': { name: 'Studio Kit', hint: 'Tiefe Kick, echte Claps, Holz und Shaker: der Klang moderner Produktfilme', inst: 'kit-studio', base: 'kit-house' },
   'kit-soft': { name: 'Atelier Kit', hint: 'Leise, nah und weich: Herzschlag, Fingerspitzen, Hauch', inst: 'kit-soft', base: 'kit-lofi' },
   'kit-orch': { name: 'Orchester-Percussion', hint: 'Echte Konzerttrommeln, Toms und Becken im Raum', inst: 'kit-orch', base: 'kit-cine' },
@@ -133,7 +146,7 @@ function lead(b: AudioBuffer): number {
 /** Kleiner, reproduzierbarer Zufall je Anschlag: kein Ton gleicht exakt dem vorigen. */
 const jitter = (n: number, k: number) => { const x = Math.sin(n * 127.1 + k * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
 
-export function playSampled(ctx: BaseAudioContext, out: AudioNode, preset: string, macros: Record<string, number>, pitch: number, vel: number, t: number, dur: number, turn: number): VoiceHandle | null {
+export function playSampled(ctx: BaseAudioContext, out: AudioNode, preset: string, macros: Record<string, number>, pitch: number, vel: number, t: number, dur: number, turn: number, glide = 0): VoiceHandle | null {
   const s = SAMPLED[preset], zones = index.inst[s.inst] ?? [], m = (k: string) => (macros[k] ?? 0.5) - 0.5;
   let z: Zone | null;
   if (s.inst === 'swell') z = zones.filter((x) => bufs.has(`swell/${x.f}`)).sort((a, b) => Math.abs((a.n ?? 9) - dur) - Math.abs((b.n ?? 9) - dur))[0] ?? null;
@@ -142,6 +155,7 @@ export function playSampled(ctx: BaseAudioContext, out: AudioNode, preset: strin
   if (!z || !buf) { void warmUp(preset); return null; }
   const rate = s.inst === 'swell' ? 1 : 2 ** ((pitch - z.p - (z.t ?? 0) / 100 + jitter(turn, 1) * 0.02) / 12), src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buf; src.playbackRate.value = rate;
+  if (glide) { src.playbackRate.setValueAtTime(rate * 2 ** (glide / 12), t); src.playbackRate.exponentialRampToValueAtTime(rate, t + 0.075); }
   const human = s.end ? 0 : jitter(turn, 2) * 0.8, peak = db(s.gain + (z.g ?? 0) - s.dyn * (1 - clamp(vel, 0, 1)) + human), atk = Math.max(0.0015, s.atk * 2 ** (m('atk') * 6) + Math.max(0, m('atk')) * 0.6), rel = s.rel * 2 ** (m('rel') * 5);
   const off = t + Math.max(dur, 0.03), loop = z.b !== undefined, natural = t + buf.duration / rate;
   let node: AudioNode = src;
